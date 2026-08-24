@@ -12,8 +12,13 @@ class JournalPage extends StatefulWidget {
 }
 
 class _JournalPageState extends State<JournalPage> {
-  Stream<QuerySnapshot> getJournals() {
-    User? currentUser =
+
+  // =====================================================
+  // GET CURRENT USER JOURNALS
+  // =====================================================
+
+  Stream<QuerySnapshot<Map<String, dynamic>>> getJournals() {
+    final User? currentUser =
         FirebaseAuth.instance.currentUser;
 
     if (currentUser == null) {
@@ -29,6 +34,10 @@ class _JournalPageState extends State<JournalPage> {
         .snapshots();
   }
 
+  // =====================================================
+  // ADD NEW JOURNAL
+  // =====================================================
+
   Future<void> addNewJournal() async {
     await Navigator.push(
       context,
@@ -39,33 +48,56 @@ class _JournalPageState extends State<JournalPage> {
     );
   }
 
+  // =====================================================
+  // EDIT JOURNAL
+  // =====================================================
+
   Future<void> editJournal(
     String documentId,
     Map<String, dynamic> journal,
   ) async {
+    String oldDate = '';
+
+    if (journal['date'] is Timestamp) {
+      final DateTime date =
+          (journal['date'] as Timestamp).toDate();
+
+      oldDate =
+          '${date.day} ${date.month} ${date.year}';
+    }
+
     await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => AddJournalPage(
           oldId: documentId,
-          oldTitle: journal['title'],
+          oldTitle: journal['title'] ?? '',
           oldDescription:
-              journal['description'],
+              journal['description'] ?? '',
+          oldDate: oldDate,
         ),
       ),
     );
   }
 
+  // =====================================================
+  // DELETE JOURNAL
+  // =====================================================
+
   Future<void> deleteJournal(
     String documentId,
   ) async {
 
-    // Confirmation dialog
-    bool? confirm = await showDialog<bool>(
+    final bool? confirm =
+        await showDialog<bool>(
       context: context,
-
       builder: (context) {
         return AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius:
+                BorderRadius.circular(20),
+          ),
+
           title: const Text(
             'Delete Journal',
             style: TextStyle(
@@ -77,14 +109,8 @@ class _JournalPageState extends State<JournalPage> {
             'Are you sure you want to delete this journal?',
           ),
 
-          shape: RoundedRectangleBorder(
-            borderRadius:
-                BorderRadius.circular(20),
-          ),
-
           actions: [
 
-            // CANCEL
             TextButton(
               onPressed: () {
                 Navigator.pop(
@@ -92,7 +118,6 @@ class _JournalPageState extends State<JournalPage> {
                   false,
                 );
               },
-
               child: const Text(
                 'Cancel',
                 style: TextStyle(
@@ -101,7 +126,6 @@ class _JournalPageState extends State<JournalPage> {
               ),
             ),
 
-            // DELETE
             ElevatedButton(
               onPressed: () {
                 Navigator.pop(
@@ -110,11 +134,9 @@ class _JournalPageState extends State<JournalPage> {
                 );
               },
 
-              style:
-                  ElevatedButton.styleFrom(
+              style: ElevatedButton.styleFrom(
                 backgroundColor:
-                    const Color(0xFFE94988),
-
+                    const Color(0xFF176B3A),
                 foregroundColor:
                     Colors.white,
 
@@ -134,21 +156,11 @@ class _JournalPageState extends State<JournalPage> {
       },
     );
 
-    // Agar Cancel kiya
     if (confirm != true) {
       return;
     }
 
-    // Current logged-in user
-    User? currentUser =
-        FirebaseAuth.instance.currentUser;
-
-    if (currentUser == null) {
-      return;
-    }
-
     try {
-
       await FirebaseFirestore.instance
           .collection('journals')
           .doc(documentId)
@@ -164,7 +176,6 @@ class _JournalPageState extends State<JournalPage> {
           ),
         ),
       );
-
     } catch (e) {
 
       if (!mounted) return;
@@ -180,230 +191,644 @@ class _JournalPageState extends State<JournalPage> {
     }
   }
 
+  // =====================================================
+  // FORMAT DATE
+  // =====================================================
+
+  String formatDate(dynamic value) {
+
+    if (value is Timestamp) {
+      final DateTime date =
+          value.toDate();
+
+      return '${date.day} '
+          '${_monthName(date.month)} '
+          '${date.year}';
+    }
+
+    return '';
+  }
+
+  String _monthName(int month) {
+
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+
+    return months[month - 1];
+  }
+
+  // =====================================================
+  // BUILD
+  // =====================================================
+
   @override
   Widget build(BuildContext context) {
+
     return Scaffold(
       backgroundColor:
-          const Color(0xFFF2F6EF),
+          const Color(0xFFF5F8F4),
+
+      // =================================================
+      // HEADER
+      // =================================================
 
       appBar: AppBar(
         backgroundColor:
-            const Color(0xFFF2F6EF),
+            const Color(0xFFF5F8F4),
 
         elevation: 0,
 
-        title: const Text(
-          'My Journal',
+        centerTitle: false,
 
-          style: TextStyle(
-            color: Color(0xFF30352F),
-            fontSize: 24,
-            fontWeight: FontWeight.bold,
-          ),
+        title: const Column(
+          crossAxisAlignment:
+              CrossAxisAlignment.start,
+
+          children: [
+
+            Text(
+              'My Journal',
+              style: TextStyle(
+                color:
+                    Color(0xFF26352C),
+                fontSize: 25,
+                fontWeight:
+                    FontWeight.bold,
+              ),
+            ),
+
+            SizedBox(height: 3),
+
+            Text(
+              'Your personal thoughts & memories',
+              style: TextStyle(
+                color:
+                    Color(0xFF7A857D),
+                fontSize: 12,
+                fontWeight:
+                    FontWeight.normal,
+              ),
+            ),
+          ],
         ),
 
-        actions: [
-          IconButton(
-            onPressed: () {},
+        toolbarHeight: 82,
 
-            icon: const Icon(
-              Icons.search,
-              color: Color(0xFF30352F),
+        actions: [
+
+          Padding(
+            padding:
+                const EdgeInsets.only(
+              right: 18,
+            ),
+
+            child: Container(
+              height: 44,
+              width: 44,
+
+              decoration:
+                  BoxDecoration(
+                color:
+                    const Color(
+                  0xFFE4F0E5,
+                ),
+
+                borderRadius:
+                    BorderRadius.circular(
+                  14,
+                ),
+              ),
+
+              child: const Icon(
+                Icons.menu_book_outlined,
+                color:
+                    Color(0xFF176B3A),
+                size: 23,
+              ),
             ),
           ),
         ],
       ),
 
-      body: Padding(
-        padding:
-            const EdgeInsets.symmetric(
-          horizontal: 20,
-        ),
+      // =================================================
+      // BODY
+      // =================================================
 
-        child: Column(
-          children: [
+      body: StreamBuilder<
+          QuerySnapshot<
+              Map<String, dynamic>>>(
+        stream: getJournals(),
 
-            const SizedBox(height: 20),
+        builder: (
+          context,
+          snapshot,
+        ) {
 
-            Expanded(
-              child: StreamBuilder<QuerySnapshot>(
-                stream: getJournals(),
+          // ---------------------------------------------
+          // LOADING
+          // ---------------------------------------------
 
-                builder:
-                    (context, snapshot) {
+          if (snapshot.connectionState ==
+              ConnectionState.waiting) {
 
-                  if (snapshot
-                          .connectionState ==
-                      ConnectionState.waiting) {
-                    return const Center(
-                      child:
-                          CircularProgressIndicator(),
-                    );
-                  }
+            return const Center(
+              child:
+                  CircularProgressIndicator(
+                color:
+                    Color(0xFF176B3A),
+              ),
+            );
+          }
 
-                  if (snapshot.hasError) {
-                    return Center(
-                      child: Text(
-                        'Error: ${snapshot.error}',
-                      ),
-                    );
-                  }
+          // ---------------------------------------------
+          // ERROR
+          // ---------------------------------------------
 
-                  if (!snapshot.hasData) {
-                    return const Center(
-                      child: Text(
-                        'No journals yet',
-                      ),
-                    );
-                  }
+          if (snapshot.hasError) {
 
-                  final firestoreJournals =
-                      snapshot.data!.docs.toList();
+            return Center(
+              child: Padding(
+                padding:
+                    const EdgeInsets.all(25),
 
-                  firestoreJournals.sort(
-                    (a, b) {
+                child: Text(
+                  'Something went wrong.\n\n'
+                  '${snapshot.error}',
 
-                      final journalA =
-                          a.data()
-                              as Map<String, dynamic>;
+                  textAlign:
+                      TextAlign.center,
 
-                      final journalB =
-                          b.data()
-                              as Map<String, dynamic>;
+                  style:
+                      const TextStyle(
+                    color:
+                        Colors.redAccent,
+                  ),
+                ),
+              ),
+            );
+          }
 
-                      final dateA =
-                          journalA['date']
-                              as Timestamp?;
+          // ---------------------------------------------
+          // DATA
+          // ---------------------------------------------
 
-                      final dateB =
-                          journalB['date']
-                              as Timestamp?;
+          final journals =
+              snapshot.data?.docs.toList()
+                  ?? [];
 
-                      if (dateA == null ||
-                          dateB == null) {
-                        return 0;
-                      }
+          // Sort latest first
+          journals.sort((a, b) {
 
-                      return dateA.compareTo(
-                        dateB,
-                      );
-                    },
-                  );
+            final dataA = a.data();
+            final dataB = b.data();
 
-                  if (firestoreJournals
-                      .isEmpty) {
-                    return const Center(
-                      child: Text(
-                        'No journals yet',
+            final Timestamp? dateA =
+                dataA['date'] is Timestamp
+                    ? dataA['date']
+                        as Timestamp
+                    : null;
 
-                        style: TextStyle(
-                          fontSize: 16,
-                          color: Colors.grey,
+            final Timestamp? dateB =
+                dataB['date'] is Timestamp
+                    ? dataB['date']
+                        as Timestamp
+                    : null;
+
+            if (dateA == null &&
+                dateB == null) {
+              return 0;
+            }
+
+            if (dateA == null) {
+              return 1;
+            }
+
+            if (dateB == null) {
+              return -1;
+            }
+
+            return dateB.compareTo(dateA);
+          });
+
+          // ---------------------------------------------
+          // EMPTY
+          // ---------------------------------------------
+
+          if (journals.isEmpty) {
+            return _emptyState();
+          }
+
+          // ---------------------------------------------
+          // JOURNAL LIST
+          // ---------------------------------------------
+
+          return ListView(
+            padding:
+                const EdgeInsets.fromLTRB(
+              20,
+              5,
+              20,
+              100,
+            ),
+
+            children: [
+
+              // JOURNAL COUNT
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 13,
+                ),
+
+                decoration:
+                    BoxDecoration(
+                  color: Colors.white,
+
+                  borderRadius:
+                      BorderRadius.circular(
+                    16,
+                  ),
+
+                  border: Border.all(
+                    color:
+                        const Color(
+                      0xFFE2EAE3,
+                    ),
+                  ),
+                ),
+
+                child: Row(
+                  children: [
+
+                    Container(
+                      height: 38,
+                      width: 38,
+
+                      decoration:
+                          BoxDecoration(
+                        color:
+                            const Color(
+                          0xFFE5F1E6,
+                        ),
+
+                        borderRadius:
+                            BorderRadius
+                                .circular(
+                          11,
                         ),
                       ),
-                    );
-                  }
 
-                  return ListView.builder(
-                    itemCount:
-                        firestoreJournals.length,
+                      child:
+                          const Icon(
+                        Icons
+                            .auto_stories_outlined,
+                        color:
+                            Color(
+                          0xFF176B3A,
+                        ),
+                        size: 20,
+                      ),
+                    ),
 
-                    itemBuilder:
-                        (context, index) {
+                    const SizedBox(
+                      width: 12,
+                    ),
 
-                      final document =
-                          firestoreJournals[index];
+                    Expanded(
+                      child:
+                          Column(
+                        crossAxisAlignment:
+                            CrossAxisAlignment
+                                .start,
 
-                      final journal =
-                          document.data()
-                              as Map<String, dynamic>;
+                        children: [
 
-                      final documentId =
-                          document.id;
+                          const Text(
+                            'Your Entries',
+                            style:
+                                TextStyle(
+                              fontSize: 13,
+                              fontWeight:
+                                  FontWeight.bold,
+                              color:
+                                  Color(
+                                0xFF26352C,
+                              ),
+                            ),
+                          ),
 
-                      String date = '';
+                          const SizedBox(
+                            height: 2,
+                          ),
 
-                      if (journal['date']
-                          is Timestamp) {
+                          Text(
+                            '${journals.length} '
+                            '${journals.length == 1 ? 'journal' : 'journals'}',
+                            style:
+                                const TextStyle(
+                              fontSize: 11,
+                              color:
+                                  Color(
+                                0xFF7A857D,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
 
-                        final dateTime =
-                            (journal['date']
-                                    as Timestamp)
-                                .toDate();
+                    const Icon(
+                      Icons
+                          .check_circle_outline,
+                      color:
+                          Color(0xFF176B3A),
+                      size: 21,
+                    ),
+                  ],
+                ),
+              ),
 
-                        date =
-                            '${dateTime.day} '
-                            '${dateTime.month} '
-                            '${dateTime.year}';
-                      }
+              const SizedBox(
+                height: 20,
+              ),
 
-                      return JournalCard(
+              // SECTION TITLE
+              const Text(
+                'All Journals',
+                style: TextStyle(
+                  fontSize: 19,
+                  fontWeight:
+                      FontWeight.bold,
+                  color:
+                      Color(0xFF26352C),
+                ),
+              ),
 
-                        date: date,
+              const SizedBox(
+                height: 4,
+              ),
 
-                        title:
-                            journal['title'] ??
-                                '',
+              const Text(
+                'Your saved journal entries',
+                style: TextStyle(
+                  fontSize: 12,
+                  color:
+                      Color(0xFF7A857D),
+                ),
+              ),
 
-                        description:
-                            journal['description'] ??
-                                '',
+              const SizedBox(
+                height: 14,
+              ),
 
-                        cardColor:
-                            _getCardColor(index),
+              // CARDS
+              ...journals
+                  .asMap()
+                  .entries
+                  .map(
+                (entry) {
 
-                        // EDIT
-                        onEdit: () {
-                          editJournal(
-                            documentId,
-                            journal,
-                          );
-                        },
+                  final int index =
+                      entry.key;
 
-                        // DELETE
-                        onDelete: () {
-                          deleteJournal(
-                            documentId,
-                          );
-                        },
+                  final document =
+                      entry.value;
+
+                  final journal =
+                      document.data();
+
+                  return JournalCard(
+                    title:
+                        journal['title']
+                            ?? '',
+
+                    description:
+                        journal[
+                              'description']
+                            ?? '',
+
+                    date:
+                        formatDate(
+                      journal['date'],
+                    ),
+
+                    cardColor:
+                        _getCardColor(
+                      index,
+                    ),
+
+                    onEdit: () {
+                      editJournal(
+                        document.id,
+                        journal,
+                      );
+                    },
+
+                    onDelete: () {
+                      deleteJournal(
+                        document.id,
                       );
                     },
                   );
                 },
               ),
-            ),
-          ],
-        ),
+            ],
+          );
+        },
       ),
+
+      // =================================================
+      // ONLY ONE + BUTTON
+      // =================================================
 
       floatingActionButton:
           FloatingActionButton(
-        backgroundColor:
-            const Color(0xFFE94988),
+        onPressed:
+            addNewJournal,
 
-        onPressed: addNewJournal,
+        backgroundColor:
+            const Color(0xFF176B3A),
+
+        elevation: 5,
+
+        shape:
+            RoundedRectangleBorder(
+          borderRadius:
+              BorderRadius.circular(
+            17,
+          ),
+        ),
 
         child: const Icon(
           Icons.add,
           color: Colors.white,
+          size: 28,
         ),
       ),
     );
   }
 
-  Color _getCardColor(int index) {
+  // =====================================================
+  // EMPTY STATE
+  // =====================================================
 
-    final colors = [
-      const Color(0xFFFFE6DE),
-      const Color(0xFFFFF0C7),
-      const Color(0xFFDDF2F2),
-      const Color(0xFFE5F2D9),
+  Widget _emptyState() {
+
+    return Center(
+      child: Padding(
+        padding:
+            const EdgeInsets.all(30),
+
+        child: Column(
+          mainAxisAlignment:
+              MainAxisAlignment.center,
+
+          children: [
+
+            Container(
+              height: 90,
+              width: 90,
+
+              decoration:
+                  const BoxDecoration(
+                color:
+                    Color(0xFFE5F1E6),
+                shape:
+                    BoxShape.circle,
+              ),
+
+              child: const Icon(
+                Icons
+                    .menu_book_outlined,
+                color:
+                    Color(0xFF176B3A),
+                size: 42,
+              ),
+            ),
+
+            const SizedBox(
+              height: 20,
+            ),
+
+            const Text(
+              'No journals yet',
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight:
+                    FontWeight.bold,
+                color:
+                    Color(0xFF26352C),
+              ),
+            ),
+
+            const SizedBox(
+              height: 8,
+            ),
+
+            const Text(
+              'Start writing your first journal\n'
+              'and keep your memories safe.',
+              textAlign:
+                  TextAlign.center,
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.5,
+                color:
+                    Color(0xFF7A857D),
+              ),
+            ),
+
+            const SizedBox(
+              height: 22,
+            ),
+
+            ElevatedButton.icon(
+              onPressed:
+                  addNewJournal,
+
+              icon: const Icon(
+                Icons.add,
+                size: 19,
+              ),
+
+              label: const Text(
+                'Write Journal',
+              ),
+
+              style:
+                  ElevatedButton.styleFrom(
+                backgroundColor:
+                    const Color(
+                  0xFF176B3A,
+                ),
+
+                foregroundColor:
+                    Colors.white,
+
+                elevation: 0,
+
+                padding:
+                    const EdgeInsets
+                        .symmetric(
+                  horizontal: 20,
+                  vertical: 13,
+                ),
+
+                shape:
+                    RoundedRectangleBorder(
+                  borderRadius:
+                      BorderRadius.circular(
+                    13,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // =====================================================
+  // CARD COLORS
+  // =====================================================
+
+  Color _getCardColor(
+      int index) {
+
+    const colors = [
+
+      Color(0xFFE8F3E9),
+
+      Color(0xFFF1F5E8),
+
+      Color(0xFFE8F1F4),
+
+      Color(0xFFF5F0E7),
+
     ];
 
     return colors[
         index % colors.length];
   }
 }
+
+// =========================================================
+// JOURNAL CARD
+// =========================================================
 
 class JournalCard extends StatelessWidget {
 
@@ -428,7 +853,8 @@ class JournalCard extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(
+      BuildContext context) {
 
     return Container(
       margin:
@@ -437,122 +863,273 @@ class JournalCard extends StatelessWidget {
       ),
 
       padding:
-          const EdgeInsets.all(16),
+          const EdgeInsets.all(
+        17,
+      ),
 
-      decoration: BoxDecoration(
+      decoration:
+          BoxDecoration(
         color: cardColor,
 
         borderRadius:
-            BorderRadius.circular(20),
+            BorderRadius.circular(
+          20,
+        ),
+
+        border: Border.all(
+          color:
+              Colors.white,
+          width: 1.2,
+        ),
       ),
 
       child: Column(
         crossAxisAlignment:
-            CrossAxisAlignment.start,
+            CrossAxisAlignment
+                .start,
 
         children: [
 
-          Row(
-            mainAxisAlignment:
-                MainAxisAlignment
-                    .spaceBetween,
+          // ===========================================
+          // DATE + ACTIONS
+          // ===========================================
 
+          Row(
             children: [
 
-              Row(
-                children: [
+              Container(
+                padding:
+                    const EdgeInsets
+                        .symmetric(
+                  horizontal: 9,
+                  vertical: 6,
+                ),
 
-                  const Icon(
-                    Icons.calendar_today_outlined,
-                    size: 14,
-                    color: Colors.grey,
+                decoration:
+                    BoxDecoration(
+                  color:
+                      Colors.white
+                          .withOpacity(
+                    0.75,
                   ),
 
-                  const SizedBox(width: 6),
-
-                  Text(
-                    date,
-
-                    style:
-                        const TextStyle(
-                      fontSize: 12,
-                      color: Colors.grey,
-                    ),
+                  borderRadius:
+                      BorderRadius
+                          .circular(
+                    9,
                   ),
-                ],
-              ),
+                ),
 
-              Row(
-                children: [
+                child: Row(
+                  children: [
 
-                  // EDIT
-                  if (onEdit != null)
-                    IconButton(
-                      onPressed: onEdit,
-
-                      icon: const Icon(
-                        Icons.edit_outlined,
-
-                        size: 19,
-
-                        color:
-                            Color(0xFF555555),
+                    const Icon(
+                      Icons
+                          .calendar_today_outlined,
+                      size: 13,
+                      color:
+                          Color(
+                        0xFF176B3A,
                       ),
                     ),
 
-                  // DELETE
-                  if (onDelete != null)
-                    IconButton(
-                      onPressed: onDelete,
+                    const SizedBox(
+                      width: 6,
+                    ),
 
-                      icon: const Icon(
-                        Icons.delete_outline,
+                    Text(
+                      date.isEmpty
+                          ? 'No date'
+                          : date,
 
-                        size: 20,
-
+                      style:
+                          const TextStyle(
+                        fontSize: 11,
+                        fontWeight:
+                            FontWeight.w600,
                         color:
-                            Color(0xFFE94988),
+                            Color(
+                          0xFF536057,
+                        ),
                       ),
                     ),
-                ],
+                  ],
+                ),
               ),
+
+              const Spacer(),
+
+              // EDIT
+              if (onEdit != null)
+                _actionButton(
+                  icon:
+                      Icons
+                          .edit_outlined,
+                  onTap:
+                      onEdit!,
+                ),
+
+              const SizedBox(
+                width: 6,
+              ),
+
+              // DELETE
+              if (onDelete != null)
+                _actionButton(
+                  icon:
+                      Icons
+                          .delete_outline,
+                  onTap:
+                      onDelete!,
+                  isDelete: true,
+                ),
             ],
           ),
 
-          const SizedBox(height: 4),
+          const SizedBox(
+            height: 15,
+          ),
+
+          // ===========================================
+          // TITLE
+          // ===========================================
 
           Text(
             title,
-
-            style: const TextStyle(
-              fontSize: 18,
-              fontWeight:
-                  FontWeight.bold,
-
-              color:
-                  Color(0xFF30352F),
-            ),
-          ),
-
-          const SizedBox(height: 8),
-
-          Text(
-            description,
-
-            maxLines: 3,
-
+            maxLines: 2,
             overflow:
                 TextOverflow.ellipsis,
 
-            style: const TextStyle(
-              fontSize: 13,
-              height: 1.5,
-
+            style:
+                const TextStyle(
+              fontSize: 18,
+              fontWeight:
+                  FontWeight.bold,
               color:
-                  Color(0xFF687064),
+                  Color(0xFF26352C),
             ),
           ),
+
+          const SizedBox(
+            height: 7,
+          ),
+
+          // ===========================================
+          // DESCRIPTION
+          // ===========================================
+
+          Text(
+            description,
+            maxLines: 4,
+            overflow:
+                TextOverflow.ellipsis,
+
+            style:
+                const TextStyle(
+              fontSize: 13,
+              height: 1.5,
+              color:
+                  Color(0xFF657068),
+            ),
+          ),
+
+          const SizedBox(
+            height: 14,
+          ),
+
+          // ===========================================
+          // BOTTOM
+          // ===========================================
+
+          Row(
+            children: [
+
+              const Icon(
+                Icons
+                    .auto_stories_outlined,
+                size: 17,
+                color:
+                    Color(0xFF607067),
+              ),
+
+              const SizedBox(
+                width: 6,
+              ),
+
+              const Text(
+                'Journal entry',
+                style:
+                    TextStyle(
+                  fontSize: 11,
+                  color:
+                      Color(0xFF607067),
+                ),
+              ),
+
+              const Spacer(),
+
+              const Icon(
+                Icons
+                    .arrow_forward_ios,
+                size: 12,
+                color:
+                    Color(0xFF176B3A),
+              ),
+            ],
+          ),
         ],
+      ),
+    );
+  }
+
+  // =====================================================
+  // ACTION BUTTON
+  // =====================================================
+
+  Widget _actionButton({
+    required IconData icon,
+    required VoidCallback onTap,
+    bool isDelete = false,
+  }) {
+
+    return InkWell(
+      onTap: onTap,
+
+      borderRadius:
+          BorderRadius.circular(
+        10,
+      ),
+
+      child: Container(
+        height: 34,
+        width: 34,
+
+        decoration:
+            BoxDecoration(
+          color: Colors.white
+              .withOpacity(
+            0.75,
+          ),
+
+          borderRadius:
+              BorderRadius.circular(
+            10,
+          ),
+        ),
+
+        child: Icon(
+          icon,
+
+          size: 18,
+
+          color: isDelete
+              ? const Color(
+                  0xFFB54848,
+                )
+              : const Color(
+                  0xFF536057,
+                ),
+        ),
       ),
     );
   }
