@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
 import '../main.dart';
 import 'signup_page.dart';
@@ -19,6 +22,7 @@ class _LoginPageState extends State<LoginPage> {
       TextEditingController();
 
   bool isLoading = false;
+  bool isResettingPassword = false;
   bool obscurePassword = true;
 
   // =====================================================
@@ -26,11 +30,14 @@ class _LoginPageState extends State<LoginPage> {
   // =====================================================
 
   Future<void> login() async {
-    if (emailController.text.trim().isEmpty ||
-        passwordController.text.trim().isEmpty) {
+    final email = emailController.text.trim();
+    final password = passwordController.text.trim();
+
+    if (email.isEmpty || password.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Please enter email and password'),
+          backgroundColor: Colors.redAccent,
         ),
       );
       return;
@@ -42,8 +49,8 @@ class _LoginPageState extends State<LoginPage> {
 
     try {
       await FirebaseAuth.instance.signInWithEmailAndPassword(
-        email: emailController.text.trim(),
-        password: passwordController.text.trim(),
+        email: email,
+        password: password,
       );
 
       if (!mounted) return;
@@ -58,16 +65,39 @@ class _LoginPageState extends State<LoginPage> {
     } on FirebaseAuthException catch (e) {
       String message = 'Login failed';
 
-      if (e.code == 'user-not-found') {
-        message = 'No account found with this email';
-      } else if (e.code == 'wrong-password') {
-        message = 'Incorrect password';
-      } else if (e.code == 'invalid-email') {
-        message = 'Please enter a valid email';
-      } else if (e.code == 'invalid-credential') {
-        message = 'Incorrect email or password';
-      } else if (e.code == 'too-many-requests') {
-        message = 'Too many attempts. Please try again later';
+      switch (e.code) {
+        case 'user-not-found':
+          message = 'No account found with this email';
+          break;
+
+        case 'wrong-password':
+          message = 'Incorrect password';
+          break;
+
+        case 'invalid-email':
+          message = 'Please enter a valid email';
+          break;
+
+        case 'invalid-credential':
+          message = 'Incorrect email or password';
+          break;
+
+        case 'too-many-requests':
+          message =
+              'Too many attempts. Please try again later';
+          break;
+
+        case 'network-request-failed':
+          message =
+              'Network error. Please check your internet';
+          break;
+
+        case 'user-disabled':
+          message = 'This account has been disabled';
+          break;
+
+        default:
+          message = e.message ?? 'Login failed';
       }
 
       if (!mounted) return;
@@ -75,6 +105,7 @@ class _LoginPageState extends State<LoginPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(message),
+          backgroundColor: Colors.redAccent,
         ),
       );
     } catch (e) {
@@ -83,6 +114,110 @@ class _LoginPageState extends State<LoginPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Error: $e'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          isLoading = false;
+        });
+      }
+    }
+  }
+
+  // =====================================================
+  // GOOGLE LOGIN
+  // =====================================================
+
+  Future<void> loginWithGoogle() async {
+    setState(() {
+      isLoading = true;
+    });
+
+    try {
+      final GoogleSignIn googleSignIn = kIsWeb
+          ? GoogleSignIn(
+              clientId:
+                  '360960283201-hng70b09cidvp1u13l6dbluitit9kcsf.apps.googleusercontent.com',
+            )
+          : GoogleSignIn();
+
+      final GoogleSignInAccount? googleUser =
+          await googleSignIn.signIn();
+
+      if (googleUser == null) {
+        if (mounted) {
+          setState(() {
+            isLoading = false;
+          });
+        }
+        return;
+      }
+
+      final GoogleSignInAuthentication googleAuth =
+          await googleUser.authentication;
+
+      final AuthCredential credential =
+          GoogleAuthProvider.credential(
+        accessToken: googleAuth.accessToken,
+        idToken: googleAuth.idToken,
+      );
+
+      final UserCredential userCredential =
+          await FirebaseAuth.instance
+              .signInWithCredential(credential);
+
+      final User user = userCredential.user!;
+
+      final DocumentSnapshot<Map<String, dynamic>> userDocument =
+          await FirebaseFirestore.instance
+              .collection('users')
+              .doc(user.uid)
+              .get();
+
+      if (!userDocument.exists) {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(user.uid)
+            .set({
+          'name': user.displayName ?? 'Google User',
+          'rollNo': '',
+          'email': user.email ?? '',
+          'photoURL': user.photoURL ?? '',
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      }
+
+      if (!mounted) return;
+
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(
+          builder: (context) => const MainPage(),
+        ),
+        (route) => false,
+      );
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            e.message ?? 'Google Login failed',
+          ),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Google Login failed: $e',
+          ),
+          backgroundColor: Colors.redAccent,
         ),
       );
     } finally {
@@ -99,43 +234,96 @@ class _LoginPageState extends State<LoginPage> {
   // =====================================================
 
   Future<void> forgotPassword() async {
-    if (emailController.text.trim().isEmpty) {
+    final email = emailController.text.trim();
+
+    // Check email field
+    if (email.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please enter your email first'),
+          content: Text(
+            'Please enter your email first',
+          ),
+          backgroundColor: Colors.redAccent,
         ),
       );
       return;
     }
 
-    try {
-      await FirebaseAuth.instance.sendPasswordResetEmail(
-        email: emailController.text.trim(),
-      );
-
-      if (!mounted) return;
-
+    // Basic email validation
+    if (!email.contains('@') || !email.contains('.')) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Password reset link has been sent to your email',
+            'Please enter a valid email address',
           ),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      isResettingPassword = true;
+    });
+
+    try {
+      await FirebaseAuth.instance.sendPasswordResetEmail(
+        email: email,
+      );
+
+      if (!mounted) return;
+
+      // Success message
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Password reset email sent! Check your inbox or spam folder.',
+          ),
+          backgroundColor: Color(0xFF176B3A),
+          duration: Duration(seconds: 5),
         ),
       );
     } on FirebaseAuthException catch (e) {
-      String message = 'Something went wrong';
-
-      if (e.code == 'user-not-found') {
-        message = 'No account found with this email';
-      } else if (e.code == 'invalid-email') {
-        message = 'Please enter a valid email';
-      }
-
       if (!mounted) return;
+
+      String message;
+
+      switch (e.code) {
+        case 'invalid-email':
+          message =
+              'Please enter a valid email address.';
+          break;
+
+        case 'user-not-found':
+          message =
+              'No account found with this email.';
+          break;
+
+        case 'too-many-requests':
+          message =
+              'Too many requests. Please try again later.';
+          break;
+
+        case 'network-request-failed':
+          message =
+              'Network error. Please check your internet connection.';
+          break;
+
+        case 'operation-not-allowed':
+          message =
+              'Email/Password authentication is not enabled in Firebase.';
+          break;
+
+        default:
+          message =
+              e.message ?? 'Unable to send reset email.';
+      }
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(message),
+          backgroundColor: Colors.redAccent,
+          duration: const Duration(seconds: 4),
         ),
       );
     } catch (e) {
@@ -143,9 +331,18 @@ class _LoginPageState extends State<LoginPage> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Error: $e'),
+          content: Text(
+            'Error: $e',
+          ),
+          backgroundColor: Colors.redAccent,
         ),
       );
+    } finally {
+      if (mounted) {
+        setState(() {
+          isResettingPassword = false;
+        });
+      }
     }
   }
 
@@ -213,7 +410,8 @@ class _LoginPageState extends State<LoginPage> {
 
           border: InputBorder.none,
 
-          contentPadding: const EdgeInsets.symmetric(
+          contentPadding:
+              const EdgeInsets.symmetric(
             horizontal: 16,
             vertical: 17,
           ),
@@ -236,19 +434,16 @@ class _LoginPageState extends State<LoginPage> {
           children: [
 
             // =================================================
-            // BOTTOM GREEN WAVE (background layer, sits behind
-            // the scroll content, same length as Sign Up page)
+            // BOTTOM GREEN WAVE
             // =================================================
 
             Positioned(
               left: 0,
               right: 0,
               bottom: 0,
-
               child: IgnorePointer(
                 child: SizedBox(
                   height: 70,
-
                   child: CustomPaint(
                     painter: BottomGreenPainter(),
                   ),
@@ -270,353 +465,378 @@ class _LoginPageState extends State<LoginPage> {
 
               child: ConstrainedBox(
                 constraints: BoxConstraints(
-                  minHeight: MediaQuery.of(context).size.height -
-                      MediaQuery.of(context).padding.top -
-                      MediaQuery.of(context).padding.bottom,
+                  minHeight:
+                      MediaQuery.of(context).size.height -
+                          MediaQuery.of(context)
+                              .padding
+                              .top -
+                          MediaQuery.of(context)
+                              .padding
+                              .bottom,
                 ),
 
                 child: Column(
-                children: [
+                  children: [
 
-                  // =================================================
-                  // LOGO
-                  // =================================================
+                    // =================================================
+                    // LOGO
+                    // =================================================
 
-                  Container(
-                    width: 125,
-                    height: 125,
-
-                    decoration: const BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Color(0xFFE9F4E7),
-                    ),
-
-                    child: ClipOval(
-                      child: Image.asset(
-                        'assets/images/journal_logo.png',
-                        width: 115,
-                        height: 115,
-                        fit: BoxFit.cover,
+                    Container(
+                      width: 125,
+                      height: 125,
+                      decoration:
+                          const BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Color(0xFFE9F4E7),
                       ),
-                    ),
-                  ),
 
-                  const SizedBox(height: 18),
-
-                  // =================================================
-                  // TITLE
-                  // =================================================
-
-                  const Text(
-                    'Welcome Back',
-                    textAlign: TextAlign.center,
-
-                    style: TextStyle(
-                      fontSize: 29,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF145C32),
-                    ),
-                  ),
-
-                  const SizedBox(height: 7),
-
-                  const Text(
-                    'Login to continue your journaling journey',
-                    textAlign: TextAlign.center,
-
-                    style: TextStyle(
-                      fontSize: 15,
-                      color: Color(0xFF555B57),
-                    ),
-                  ),
-
-                  const SizedBox(height: 30),
-
-                  // =================================================
-                  // EMAIL
-                  // =================================================
-
-                  customTextField(
-                    controller: emailController,
-                    label: 'Email',
-                    hint: 'Enter your email',
-                    icon: Icons.email_outlined,
-                    keyboardType:
-                        TextInputType.emailAddress,
-                  ),
-
-                  const SizedBox(height: 14),
-
-                  // =================================================
-                  // PASSWORD
-                  // =================================================
-
-                  customTextField(
-                    controller: passwordController,
-                    label: 'Password',
-                    hint: 'Enter your password',
-                    icon: Icons.lock_outline,
-
-                    obscureText: obscurePassword,
-
-                    suffixIcon: IconButton(
-                      onPressed: () {
-                        setState(() {
-                          obscurePassword =
-                              !obscurePassword;
-                        });
-                      },
-
-                      icon: Icon(
-                        obscurePassword
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined,
-
-                        color:
-                            const Color(0xFF176B3A),
-                      ),
-                    ),
-                  ),
-
-                  // =================================================
-                  // FORGOT PASSWORD
-                  // =================================================
-
-                  Align(
-                    alignment: Alignment.centerRight,
-
-                    child: TextButton(
-                      onPressed: forgotPassword,
-
-                      child: const Text(
-                        'Forgot Password?',
-
-                        style: TextStyle(
-                          color: Color(0xFF176B3A),
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14,
+                      child: ClipOval(
+                        child: Image.asset(
+                          'assets/images/journal_logo.png',
+                          width: 115,
+                          height: 115,
+                          fit: BoxFit.cover,
                         ),
                       ),
                     ),
-                  ),
 
-                  const SizedBox(height: 8),
+                    const SizedBox(height: 18),
 
-                  // =================================================
-                  // LOGIN BUTTON
-                  // =================================================
+                    // =================================================
+                    // TITLE
+                    // =================================================
 
-                  SizedBox(
-                    width: double.infinity,
-                    height: 54,
+                    const Text(
+                      'Welcome Back',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 29,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF145C32),
+                      ),
+                    ),
 
-                    child: ElevatedButton(
-                      onPressed:
-                          isLoading ? null : login,
+                    const SizedBox(height: 7),
 
-                      style:
-                          ElevatedButton.styleFrom(
-                        backgroundColor:
-                            const Color(0xFF176B3A),
+                    const Text(
+                      'Login to continue your journaling journey',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 15,
+                        color: Color(0xFF555B57),
+                      ),
+                    ),
 
-                        foregroundColor:
-                            Colors.white,
+                    const SizedBox(height: 30),
 
-                        elevation: 0,
+                    // =================================================
+                    // EMAIL
+                    // =================================================
 
-                        shape:
-                            RoundedRectangleBorder(
-                          borderRadius:
-                              BorderRadius.circular(15),
+                    customTextField(
+                      controller: emailController,
+                      label: 'Email',
+                      hint: 'Enter your email',
+                      icon: Icons.email_outlined,
+                      keyboardType:
+                          TextInputType.emailAddress,
+                    ),
+
+                    const SizedBox(height: 14),
+
+                    // =================================================
+                    // PASSWORD
+                    // =================================================
+
+                    customTextField(
+                      controller: passwordController,
+                      label: 'Password',
+                      hint: 'Enter your password',
+                      icon: Icons.lock_outline,
+                      obscureText: obscurePassword,
+
+                      suffixIcon: IconButton(
+                        onPressed: () {
+                          setState(() {
+                            obscurePassword =
+                                !obscurePassword;
+                          });
+                        },
+                        icon: Icon(
+                          obscurePassword
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined,
+                          color:
+                              const Color(0xFF176B3A),
                         ),
                       ),
+                    ),
 
-                      child: isLoading
-                          ? const SizedBox(
-                              height: 23,
-                              width: 23,
+                    // =================================================
+                    // FORGOT PASSWORD
+                    // =================================================
 
-                              child:
-                                  CircularProgressIndicator(
-                                strokeWidth: 2.5,
-                                color: Colors.white,
+                    Align(
+                      alignment:
+                          Alignment.centerRight,
+
+                      child: TextButton(
+                        onPressed:
+                            (isLoading ||
+                                    isResettingPassword)
+                                ? null
+                                : forgotPassword,
+
+                        child:
+                            isResettingPassword
+                                ? const SizedBox(
+                                    height: 18,
+                                    width: 18,
+                                    child:
+                                        CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color:
+                                          Color(
+                                        0xFF176B3A,
+                                      ),
+                                    ),
+                                  )
+                                : const Text(
+                                    'Forgot Password?',
+                                    style:
+                                        TextStyle(
+                                      color:
+                                          Color(
+                                        0xFF176B3A,
+                                      ),
+                                      fontWeight:
+                                          FontWeight.bold,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 8),
+
+                    // =================================================
+                    // LOGIN BUTTON
+                    // =================================================
+
+                    SizedBox(
+                      width: double.infinity,
+                      height: 54,
+
+                      child: ElevatedButton(
+                        onPressed:
+                            isLoading
+                                ? null
+                                : login,
+
+                        style:
+                            ElevatedButton.styleFrom(
+                          backgroundColor:
+                              const Color(
+                            0xFF176B3A,
+                          ),
+
+                          disabledBackgroundColor:
+                              const Color(
+                            0xFF9AB7A4,
+                          ),
+
+                          foregroundColor:
+                              Colors.white,
+
+                          elevation: 0,
+
+                          shape:
+                              RoundedRectangleBorder(
+                            borderRadius:
+                                BorderRadius.circular(
+                              15,
+                            ),
+                          ),
+                        ),
+
+                        child: isLoading
+                            ? const SizedBox(
+                                height: 23,
+                                width: 23,
+                                child:
+                                    CircularProgressIndicator(
+                                  strokeWidth: 2.5,
+                                  color:
+                                      Colors.white,
+                                ),
+                              )
+                            : const Text(
+                                'Login',
+                                style:
+                                    TextStyle(
+                                  fontSize: 17,
+                                  fontWeight:
+                                      FontWeight.bold,
+                                ),
                               ),
-                            )
-                          : const Text(
-                              'Login',
+                      ),
+                    ),
 
+                    const SizedBox(height: 22),
+
+                    // =================================================
+                    // OR
+                    // =================================================
+
+                    Row(
+                      children: const [
+                        Expanded(
+                          child: Divider(
+                            color:
+                                Color(0xFFD8DDD8),
+                          ),
+                        ),
+
+                        Padding(
+                          padding:
+                              EdgeInsets.symmetric(
+                            horizontal: 14,
+                          ),
+                          child: Text(
+                            'or',
+                            style: TextStyle(
+                              color: Colors.grey,
+                            ),
+                          ),
+                        ),
+
+                        Expanded(
+                          child: Divider(
+                            color:
+                                Color(0xFFD8DDD8),
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 18),
+
+                    // =================================================
+                    // GOOGLE
+                    // =================================================
+
+                    SizedBox(
+                      width: double.infinity,
+                      height: 52,
+
+                      child: OutlinedButton(
+                        onPressed:
+                            isLoading
+                                ? null
+                                : loginWithGoogle,
+
+                        style:
+                            OutlinedButton.styleFrom(
+                          backgroundColor:
+                              Colors.white,
+
+                          side:
+                              const BorderSide(
+                            color:
+                                Color(0xFFE0E3E0),
+                          ),
+
+                          shape:
+                              RoundedRectangleBorder(
+                            borderRadius:
+                                BorderRadius.circular(
+                              15,
+                            ),
+                          ),
+                        ),
+
+                        child: Row(
+                          mainAxisAlignment:
+                              MainAxisAlignment
+                                  .center,
+
+                          children: const [
+                            Text(
+                              'G',
                               style: TextStyle(
-                                fontSize: 17,
+                                fontSize: 21,
                                 fontWeight:
                                     FontWeight.bold,
+                                color:
+                                    Color(0xFF4285F4),
                               ),
                             ),
-                    ),
-                  ),
 
-                  const SizedBox(height: 22),
+                            SizedBox(width: 10),
 
-                  // =================================================
-                  // OR
-                  // =================================================
-
-                  Row(
-                    children: const [
-
-                      Expanded(
-                        child: Divider(
-                          color: Color(0xFFD8DDD8),
-                        ),
-                      ),
-
-                      Padding(
-                        padding:
-                            EdgeInsets.symmetric(
-                          horizontal: 14,
-                        ),
-
-                        child: Text(
-                          'or',
-
-                          style: TextStyle(
-                            color: Colors.grey,
-                          ),
-                        ),
-                      ),
-
-                      Expanded(
-                        child: Divider(
-                          color: Color(0xFFD8DDD8),
-                        ),
-                      ),
-                    ],
-                  ),
-
-                  const SizedBox(height: 18),
-
-                  // =================================================
-                  // GOOGLE
-                  // =================================================
-
-                  SizedBox(
-                    width: double.infinity,
-                    height: 52,
-
-                    child: OutlinedButton(
-                      onPressed: () {
-                        ScaffoldMessenger.of(
-                          context,
-                        ).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Google Login will be connected later',
+                            Text(
+                              'Continue with Google',
+                              style: TextStyle(
+                                fontSize: 15,
+                                color:
+                                    Color(0xFF303530),
+                                fontWeight:
+                                    FontWeight.w500,
+                              ),
                             ),
-                          ),
-                        );
-                      },
-
-                      style:
-                          OutlinedButton.styleFrom(
-                        backgroundColor:
-                            Colors.white,
-
-                        side:
-                            const BorderSide(
-                          color:
-                              Color(0xFFE0E3E0),
+                          ],
                         ),
-
-                        shape:
-                            RoundedRectangleBorder(
-                          borderRadius:
-                              BorderRadius.circular(15),
-                        ),
-                      ),
-
-                      child: Row(
-                        mainAxisAlignment:
-                            MainAxisAlignment.center,
-
-                        children: const [
-
-                          Text(
-                            'G',
-
-                            style: TextStyle(
-                              fontSize: 21,
-                              fontWeight:
-                                  FontWeight.bold,
-                              color:
-                                  Color(0xFF4285F4),
-                            ),
-                          ),
-
-                          SizedBox(width: 10),
-
-                          Text(
-                            'Continue with Google',
-
-                            style: TextStyle(
-                              fontSize: 15,
-                              color:
-                                  Color(0xFF303530),
-                              fontWeight:
-                                  FontWeight.w500,
-                            ),
-                          ),
-                        ],
                       ),
                     ),
-                  ),
 
-                  const SizedBox(height: 20),
+                    const SizedBox(height: 20),
 
-                  // =================================================
-                  // SIGN UP
-                  // =================================================
+                    // =================================================
+                    // SIGN UP
+                    // =================================================
 
-                  Row(
-                    mainAxisAlignment:
-                        MainAxisAlignment.center,
+                    Row(
+                      mainAxisAlignment:
+                          MainAxisAlignment.center,
 
-                    children: [
-
-                      const Text(
-                        "Don't have an account? ",
-
-                        style: TextStyle(
-                          color: Color(0xFF555B57),
-                          fontSize: 14,
-                        ),
-                      ),
-
-                      GestureDetector(
-                        onTap: () {
-                          Navigator.pushReplacement(
-                            context,
-
-                            MaterialPageRoute(
-                              builder: (context) =>
-                                  const SignupPage(),
-                            ),
-                          );
-                        },
-
-                        child: const Text(
-                          'Sign Up',
-
+                      children: [
+                        const Text(
+                          "Don't have an account? ",
                           style: TextStyle(
-                            color: Color(0xFF176B3A),
-                            fontWeight:
-                                FontWeight.bold,
+                            color:
+                                Color(0xFF555B57),
                             fontSize: 14,
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                   const SizedBox(height: 20),
-                ],
+
+                        GestureDetector(
+                          onTap: () {
+                            Navigator.pushReplacement(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) =>
+                                    const SignupPage(),
+                              ),
+                            );
+                          },
+
+                          child: const Text(
+                            'Sign Up',
+                            style: TextStyle(
+                              color:
+                                  Color(0xFF176B3A),
+                              fontWeight:
+                                  FontWeight.bold,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 20),
+                  ],
                 ),
               ),
             ),
@@ -631,7 +851,8 @@ class _LoginPageState extends State<LoginPage> {
 // BOTTOM GREEN WAVE
 // =====================================================
 
-class BottomGreenPainter extends CustomPainter {
+class BottomGreenPainter
+    extends CustomPainter {
   @override
   void paint(
     Canvas canvas,
