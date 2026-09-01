@@ -1,10 +1,6 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_storage/firebase_storage.dart';
-import 'package:image_picker/image_picker.dart';
 
 import 'login_page.dart';
 
@@ -16,383 +12,151 @@ class ProfilePage extends StatefulWidget {
 }
 
 class _ProfilePageState extends State<ProfilePage> {
-  final ImagePicker picker = ImagePicker();
+  // =====================================================
+  // COLORS
+  // =====================================================
 
-  bool isUploading = false;
+  static const Color primary = Color(0xFF176B3A);
+  static const Color primaryDark = Color(0xFF124F2B);
+  static const Color lightGreen = Color(0xFFEAF4EC);
+  static const Color pageBackground = Color(0xFFF8FAF8);
+  static const Color textDark = Color(0xFF26332B);
+  static const Color textMuted = Color(0xFF7A827C);
 
-  User? get currentUser =>
-      FirebaseAuth.instance.currentUser;
+  User? get currentUser => FirebaseAuth.instance.currentUser;
 
-  Future<DocumentSnapshot<Map<String, dynamic>>> getProfile() async {
-    if (currentUser == null) {
-      throw Exception('User is not logged in');
+  // =====================================================
+  // PROFILE STREAM
+  // =====================================================
+
+  Stream<DocumentSnapshot<Map<String, dynamic>>> profileStream() {
+    final user = currentUser;
+
+    if (user == null) {
+      return Stream.error(
+        Exception('User is not logged in'),
+      );
     }
 
     return FirebaseFirestore.instance
         .collection('users')
-        .doc(currentUser!.uid)
-        .get();
+        .doc(user.uid)
+        .snapshots();
   }
 
   // =====================================================
-  // SHOW IMAGE OPTIONS
+  // TOTAL JOURNALS STREAM
+  // ONLY CURRENT USER'S JOURNALS
   // =====================================================
 
-  void showImageOptions(String? currentImage) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(25),
-        ),
-      ),
-      builder: (context) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
+  Stream<QuerySnapshot<Map<String, dynamic>>> userJournalsStream() {
+    final user = currentUser;
 
-                Container(
-                  width: 45,
-                  height: 5,
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade300,
-                    borderRadius:
-                        BorderRadius.circular(10),
-                  ),
-                ),
-
-                const SizedBox(height: 20),
-
-                const Text(
-                  'Profile Picture',
-                  style: TextStyle(
-                    fontSize: 19,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF145C32),
-                  ),
-                ),
-
-                const SizedBox(height: 20),
-
-                // CHANGE / UPLOAD
-                ListTile(
-                  leading: Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFE9F4E7),
-                      borderRadius:
-                          BorderRadius.circular(12),
-                    ),
-                    child: const Icon(
-                      Icons.photo_library_outlined,
-                      color: Color(0xFF176B3A),
-                    ),
-                  ),
-                  title: Text(
-                    currentImage == null
-                        ? 'Upload Picture'
-                        : 'Change Picture',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  onTap: () {
-                    Navigator.pop(context);
-                    pickAndUploadImage();
-                  },
-                ),
-
-                // REMOVE
-                if (currentImage != null &&
-                    currentImage.isNotEmpty)
-                  ListTile(
-                    leading: Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFFE9E9),
-                        borderRadius:
-                            BorderRadius.circular(12),
-                      ),
-                      child: const Icon(
-                        Icons.delete_outline,
-                        color: Colors.redAccent,
-                      ),
-                    ),
-                    title: const Text(
-                      'Remove Picture',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    onTap: () {
-                      Navigator.pop(context);
-                      removeProfilePicture(
-                        currentImage,
-                      );
-                    },
-                  ),
-
-                ListTile(
-                  leading: Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade100,
-                      borderRadius:
-                          BorderRadius.circular(12),
-                    ),
-                    child: const Icon(
-                      Icons.close,
-                      color: Colors.grey,
-                    ),
-                  ),
-                  title: const Text(
-                    'Cancel',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  onTap: () {
-                    Navigator.pop(context);
-                  },
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  // =====================================================
-  // PICK + UPLOAD IMAGE
-  // =====================================================
-
-  Future<void> pickAndUploadImage() async {
-    try {
-      final XFile? pickedFile =
-          await picker.pickImage(
-        source: ImageSource.gallery,
-        imageQuality: 80,
-      );
-
-      if (pickedFile == null) {
-        return;
-      }
-
-      if (!mounted) return;
-
-      setState(() {
-        isUploading = true;
-      });
-
-      User? user =
-          FirebaseAuth.instance.currentUser;
-
-      if (user == null) {
-        throw Exception(
-          'User is not logged in',
-        );
-      }
-
-      File imageFile =
-          File(pickedFile.path);
-
-      // Firebase Storage reference
-      Reference storageReference =
-          FirebaseStorage.instance
-              .ref()
-              .child('profile_images')
-              .child('${user.uid}.jpg');
-
-      // Upload image
-      await storageReference.putFile(
-        imageFile,
-      );
-
-      // Get image URL
-      String imageUrl =
-          await storageReference.getDownloadURL();
-
-      // Save URL in Firestore
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .update({
-        'profileImage': imageUrl,
-      });
-
-      if (!mounted) return;
-
-      setState(() {
-        isUploading = false;
-      });
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Profile picture updated successfully',
-          ),
-        ),
-      );
-
-    } catch (e) {
-
-      if (!mounted) return;
-
-      setState(() {
-        isUploading = false;
-      });
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Upload failed: $e',
-          ),
-        ),
-      );
+    if (user == null) {
+      return const Stream.empty();
     }
+
+    return FirebaseFirestore.instance
+        .collection('journals')
+        .where('userId', isEqualTo: user.uid)
+        .snapshots();
   }
 
   // =====================================================
-  // REMOVE PROFILE PICTURE
+  // GET TOTAL LIKES BY CURRENT USER
+  //
+  // This checks every journal's likes collection.
+  // If current user's UID exists in a likes subcollection,
+  // that means the current user liked that journal.
   // =====================================================
 
-  Future<void> removeProfilePicture(
-    String imageUrl,
-  ) async {
+  Stream<int> getUserLikesCountStream() {
+    final user = currentUser;
 
-    try {
-      User? user =
-          FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      return Stream.value(0);
+    }
 
-      if (user == null) return;
+    return FirebaseFirestore.instance
+        .collection('journals')
+        .snapshots()
+        .asyncMap((journalsSnapshot) async {
+      int likedJournals = 0;
 
-      setState(() {
-        isUploading = true;
-      });
+      for (final journal in journalsSnapshot.docs) {
+        final likeDoc = await FirebaseFirestore.instance
+            .collection('journals')
+            .doc(journal.id)
+            .collection('likes')
+            .doc(user.uid)
+            .get();
 
-      // Remove from Storage
-      try {
-        Reference storageReference =
-            FirebaseStorage.instance
-                .ref()
-                .child('profile_images')
-                .child('${user.uid}.jpg');
-
-        await storageReference.delete();
-      } catch (_) {
-        // Agar Storage file already nahi hai
+        if (likeDoc.exists) {
+          likedJournals++;
+        }
       }
 
-      // Remove URL from Firestore
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .update({
-        'profileImage': FieldValue.delete(),
-      });
-
-      if (!mounted) return;
-
-      setState(() {
-        isUploading = false;
-      });
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Profile picture removed',
-          ),
-        ),
-      );
-
-    } catch (e) {
-
-      if (!mounted) return;
-
-      setState(() {
-        isUploading = false;
-      });
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Error removing picture: $e',
-          ),
-        ),
-      );
-    }
+      return likedJournals;
+    });
   }
 
   // =====================================================
   // SIGN OUT
   // =====================================================
 
-  Future<void> showSignOutDialog(
-    BuildContext context,
-  ) async {
-
-    bool? confirm =
-        await showDialog<bool>(
+  Future<void> showSignOutDialog() async {
+    final result = await showDialog<bool>(
       context: context,
-      builder: (context) {
-
+      builder: (dialogContext) {
         return AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+          ),
           title: const Text(
             'Sign Out',
             style: TextStyle(
-              fontWeight: FontWeight.bold,
+              fontWeight: FontWeight.w700,
+              color: textDark,
             ),
           ),
-
           content: const Text(
             'Are you sure you want to sign out?',
+            style: TextStyle(
+              color: textMuted,
+              height: 1.5,
+            ),
           ),
-
-          shape: RoundedRectangleBorder(
-            borderRadius:
-                BorderRadius.circular(20),
-          ),
-
           actions: [
-
             TextButton(
               onPressed: () {
-                Navigator.pop(
-                  context,
-                  false,
-                );
+                Navigator.pop(dialogContext, false);
               },
               child: const Text(
                 'Cancel',
                 style: TextStyle(
-                  color: Colors.grey,
+                  color: textMuted,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
-
             ElevatedButton(
               onPressed: () {
-                Navigator.pop(
-                  context,
-                  true,
-                );
+                Navigator.pop(dialogContext, true);
               },
-
-              style:
-                  ElevatedButton.styleFrom(
-                backgroundColor:
-                    const Color(0xFF176B3A),
-                foregroundColor:
-                    Colors.white,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: primary,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
               ),
-
               child: const Text(
                 'Sign Out',
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ],
@@ -400,17 +164,16 @@ class _ProfilePageState extends State<ProfilePage> {
       },
     );
 
-    if (confirm != true) return;
+    if (result != true) return;
 
     await FirebaseAuth.instance.signOut();
 
-    if (!context.mounted) return;
+    if (!mounted) return;
 
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(
-        builder: (context) =>
-            const LoginPage(),
+        builder: (_) => const LoginPage(),
       ),
       (route) => false,
     );
@@ -422,328 +185,66 @@ class _ProfilePageState extends State<ProfilePage> {
 
   @override
   Widget build(BuildContext context) {
-
     return Scaffold(
-      backgroundColor:
-          const Color(0xFFF5F8F4),
+      backgroundColor: pageBackground,
 
-      appBar: AppBar(
-        backgroundColor:
-            const Color(0xFFF5F8F4),
-        elevation: 0,
-
-        title: const Text(
-          'My Profile',
-          style: TextStyle(
-            color: Color(0xFF145C32),
-            fontSize: 24,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      ),
-
-      body: FutureBuilder<
-          DocumentSnapshot<
-              Map<String, dynamic>>>(
-        future: getProfile(),
+      body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+        stream: profileStream(),
 
         builder: (context, snapshot) {
-
-          if (snapshot.connectionState ==
-              ConnectionState.waiting) {
-
+          if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(
               child: CircularProgressIndicator(
-                color: Color(0xFF176B3A),
+                color: primary,
               ),
             );
           }
 
           if (snapshot.hasError) {
-
-            return Center(
-              child: Text(
-                'Something went wrong:\n${snapshot.error}',
-                textAlign: TextAlign.center,
-              ),
-            );
+            return buildErrorState();
           }
 
-          if (!snapshot.hasData ||
-              !snapshot.data!.exists) {
-
+          if (!snapshot.hasData || !snapshot.data!.exists) {
             return const Center(
               child: Text(
-                'No profile found',
+                'Profile not found',
+                style: TextStyle(
+                  color: textMuted,
+                ),
               ),
             );
           }
 
-          final data =
-              snapshot.data!.data()!;
+          final data = snapshot.data!.data()!;
 
           final String name =
-              data['name'] ?? '';
+              data['name']?.toString() ?? '';
 
           final String email =
-              data['email'] ?? '';
+              data['email']?.toString() ?? '';
 
           final String rollNo =
-              data['rollNo'] ?? '';
+              data['rollNo']?.toString() ?? '';
 
           final String? profileImage =
-              data['profileImage'];
+              data['profileImage']?.toString();
 
           String memberSince = '';
 
-          if (data['createdAt']
-              is Timestamp) {
-
+          if (data['createdAt'] is Timestamp) {
             final date =
-                (data['createdAt']
-                        as Timestamp)
-                    .toDate();
+                (data['createdAt'] as Timestamp).toDate();
 
             memberSince =
-                '${date.day}/${date.month}/${date.year}';
+                '${_monthName(date.month)} ${date.year}';
           }
 
-          return SingleChildScrollView(
-            padding:
-                const EdgeInsets.fromLTRB(
-              20,
-              10,
-              20,
-              30,
-            ),
-
-            child: Column(
-              children: [
-
-                // =================================================
-                // PROFILE PICTURE
-                // =================================================
-
-                GestureDetector(
-                  onTap: isUploading
-                      ? null
-                      : () {
-                          showImageOptions(
-                            profileImage,
-                          );
-                        },
-
-                  child: Stack(
-                    alignment:
-                        Alignment.bottomRight,
-
-                    children: [
-
-                      Container(
-                        height: 125,
-                        width: 125,
-
-                        decoration:
-                            BoxDecoration(
-                          shape: BoxShape.circle,
-                          color:
-                              const Color(
-                            0xFFE9F4E7,
-                          ),
-
-                          border: Border.all(
-                            color:
-                                const Color(
-                              0xFF176B3A,
-                            ),
-                            width: 3,
-                          ),
-                        ),
-
-                        child: ClipOval(
-                          child:
-                              profileImage !=
-                                          null &&
-                                      profileImage
-                                          .isNotEmpty
-                                  ? Image.network(
-                                      profileImage,
-                                      fit: BoxFit.cover,
-                                      width: 125,
-                                      height: 125,
-                                    )
-                                  : const Icon(
-                                      Icons.person,
-                                      size: 70,
-                                      color:
-                                          Color(
-                                        0xFF176B3A,
-                                      ),
-                                    ),
-                        ),
-                      ),
-
-                      Container(
-                        height: 38,
-                        width: 38,
-
-                        decoration:
-                            const BoxDecoration(
-                          color:
-                              Color(0xFF176B3A),
-                          shape: BoxShape.circle,
-                        ),
-
-                        child: isUploading
-                            ? const Padding(
-                                padding:
-                                    EdgeInsets.all(
-                                  9,
-                                ),
-                                child:
-                                    CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color:
-                                      Colors.white,
-                                ),
-                              )
-                            : const Icon(
-                                Icons.camera_alt,
-                                size: 19,
-                                color:
-                                    Colors.white,
-                              ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                const SizedBox(height: 14),
-
-                // =================================================
-                // NAME
-                // =================================================
-
-                Text(
-                  name,
-                  textAlign: TextAlign.center,
-
-                  style: const TextStyle(
-                    fontSize: 24,
-                    fontWeight:
-                        FontWeight.bold,
-                    color:
-                        Color(0xFF145C32),
-                  ),
-                ),
-
-                const SizedBox(height: 5),
-
-                const Text(
-                  'Tap your picture to change it',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Colors.grey,
-                  ),
-                ),
-
-                const SizedBox(height: 30),
-
-                // =================================================
-                // EMAIL
-                // =================================================
-
-                profileCard(
-                  icon:
-                      Icons.email_outlined,
-                  title: 'Email',
-                  value: email,
-                ),
-
-                const SizedBox(height: 14),
-
-                // =================================================
-                // ROLL NO
-                // =================================================
-
-                profileCard(
-                  icon:
-                      Icons.badge_outlined,
-                  title: 'Roll No',
-                  value: rollNo,
-                ),
-
-                const SizedBox(height: 14),
-
-                // =================================================
-                // MEMBER SINCE
-                // =================================================
-
-                profileCard(
-                  icon:
-                      Icons.calendar_month_outlined,
-                  title: 'Member Since',
-                  value:
-                      memberSince.isEmpty
-                          ? 'Not available'
-                          : memberSince,
-                ),
-
-                const SizedBox(height: 35),
-
-                // =================================================
-                // SIGN OUT
-                // =================================================
-
-                SizedBox(
-                  width: double.infinity,
-                  height: 55,
-
-                  child:
-                      ElevatedButton.icon(
-                    onPressed: () {
-                      showSignOutDialog(
-                        context,
-                      );
-                    },
-
-                    icon: const Icon(
-                      Icons.logout,
-                    ),
-
-                    label: const Text(
-                      'Sign Out',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight:
-                            FontWeight.bold,
-                      ),
-                    ),
-
-                    style:
-                        ElevatedButton.styleFrom(
-                      backgroundColor:
-                          const Color(
-                        0xFF176B3A,
-                      ),
-
-                      foregroundColor:
-                          Colors.white,
-
-                      elevation: 0,
-
-                      shape:
-                          RoundedRectangleBorder(
-                        borderRadius:
-                            BorderRadius.circular(
-                          15,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+          return buildProfile(
+            name: name,
+            email: email,
+            rollNo: rollNo,
+            profileImage: profileImage,
+            memberSince: memberSince,
           );
         },
       ),
@@ -751,52 +252,604 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   // =====================================================
-  // PROFILE CARD
+  // PROFILE CONTENT
   // =====================================================
 
-  Widget profileCard({
-    required IconData icon,
-    required String title,
-    required String value,
+  Widget buildProfile({
+    required String name,
+    required String email,
+    required String rollNo,
+    required String? profileImage,
+    required String memberSince,
   }) {
+    return CustomScrollView(
+      physics: const BouncingScrollPhysics(),
 
+      slivers: [
+        // =================================================
+        // PROFILE HERO
+        // =================================================
+
+        SliverToBoxAdapter(
+          child: SizedBox(
+            height: 430,
+
+            child: Stack(
+              clipBehavior: Clip.none,
+
+              children: [
+                // -----------------------------------------
+                // BACKGROUND
+                // -----------------------------------------
+
+                Container(
+                  height: 275,
+                  width: double.infinity,
+
+                  decoration: const BoxDecoration(
+                    borderRadius: BorderRadius.vertical(
+                      bottom: Radius.circular(38),
+                    ),
+                  ),
+
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius:
+                          const BorderRadius.vertical(
+                        bottom: Radius.circular(38),
+                      ),
+
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+
+                        colors: [
+                          primaryDark.withOpacity(0.15),
+                          primaryDark.withOpacity(0.72),
+                        ],
+                      ),
+                    ),
+
+                    child: SafeArea(
+                      bottom: false,
+
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          22,
+                          18,
+                          22,
+                          0,
+                        ),
+
+                        child: const Text(
+                          'My Profile',
+
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 25,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+
+                // -----------------------------------------
+                // PROFILE IMAGE
+                // -----------------------------------------
+
+                Positioned(
+                  top: 185,
+                  left: 0,
+                  right: 0,
+
+                  child: Center(
+                    child: Container(
+                      height: 132,
+                      width: 132,
+
+                      padding:
+                          const EdgeInsets.all(5),
+
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+
+                        boxShadow: [
+                          BoxShadow(
+                            color:
+                                Colors.black.withOpacity(0.18),
+                            blurRadius: 22,
+                            offset:
+                                const Offset(0, 8),
+                          ),
+                        ],
+                      ),
+
+                      child: ClipOval(
+                        child: Container(
+                          color: lightGreen,
+
+                          child: profileImage != null &&
+                                  profileImage.isNotEmpty
+                              ? Image.network(
+                                  profileImage,
+                                  fit: BoxFit.cover,
+
+                                  errorBuilder:
+                                      (context, error, stackTrace) {
+                                    return const Icon(
+                                      Icons.person_rounded,
+                                      size: 65,
+                                      color: primary,
+                                    );
+                                  },
+                                )
+                              : const Icon(
+                                  Icons.person_rounded,
+                                  size: 65,
+                                  color: primary,
+                                ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+
+                // -----------------------------------------
+                // NAME
+                // -----------------------------------------
+
+                Positioned(
+                  top: 330,
+                  left: 25,
+                  right: 25,
+
+                  child: Center(
+                    child: Text(
+                      name.isEmpty
+                          ? 'Your Name'
+                          : name,
+
+                      textAlign: TextAlign.center,
+
+                      maxLines: 1,
+
+                      overflow:
+                          TextOverflow.ellipsis,
+
+                      style: const TextStyle(
+                        color: textDark,
+                        fontSize: 25,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.4,
+                      ),
+                    ),
+                  ),
+                ),
+
+                // -----------------------------------------
+                // MEMBER LABEL
+                // -----------------------------------------
+
+                Positioned(
+                  top: 370,
+                  left: 0,
+                  right: 0,
+
+                  child: Center(
+                    child: Container(
+                      padding:
+                          const EdgeInsets.symmetric(
+                        horizontal: 13,
+                        vertical: 6,
+                      ),
+
+                      decoration: BoxDecoration(
+                        color: lightGreen,
+                        borderRadius:
+                            BorderRadius.circular(20),
+                      ),
+
+                      child: const Text(
+                        'Journal Member',
+
+                        style: TextStyle(
+                          color: primaryDark,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+
+        // =================================================
+        // STATS
+        // =================================================
+
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              20,
+              0,
+              20,
+              30,
+            ),
+
+            child: buildRealtimeStatsCard(),
+          ),
+        ),
+
+        // =================================================
+        // ACCOUNT TITLE
+        // =================================================
+
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              20,
+              0,
+              20,
+              12,
+            ),
+
+            child: const Text(
+              'Account',
+
+              style: TextStyle(
+                color: textDark,
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ),
+
+        // =================================================
+        // ACCOUNT CARD
+        // =================================================
+
+        SliverToBoxAdapter(
+          child: Padding(
+            padding:
+                const EdgeInsets.symmetric(
+              horizontal: 20,
+            ),
+
+            child: Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius:
+                    BorderRadius.circular(22),
+
+                boxShadow: [
+                  BoxShadow(
+                    color:
+                        Colors.black.withOpacity(0.035),
+                    blurRadius: 18,
+                    offset:
+                        const Offset(0, 6),
+                  ),
+                ],
+              ),
+
+              child: Column(
+                children: [
+                  buildAccountItem(
+                    icon: Icons.email_outlined,
+                    title: 'Email',
+                    value: email.isEmpty
+                        ? 'Not available'
+                        : email,
+                  ),
+
+                  buildDivider(),
+
+                  buildAccountItem(
+                    icon: Icons.badge_outlined,
+                    title: 'Roll Number',
+                    value: rollNo.isEmpty
+                        ? 'Not available'
+                        : rollNo,
+                  ),
+
+                  buildDivider(),
+
+                  buildAccountItem(
+                    icon:
+                        Icons.calendar_today_outlined,
+                    title: 'Member Since',
+                    value: memberSince.isEmpty
+                        ? 'Not available'
+                        : memberSince,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+
+        // =================================================
+        // SIGN OUT
+        // =================================================
+
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              20,
+              30,
+              20,
+              40,
+            ),
+
+            child: SizedBox(
+              width: double.infinity,
+              height: 54,
+
+              child: ElevatedButton.icon(
+                onPressed: showSignOutDialog,
+
+                icon: const Icon(
+                  Icons.logout_rounded,
+                  size: 19,
+                ),
+
+                label: const Text(
+                  'Sign Out',
+
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: primary,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+
+                  shape:
+                      RoundedRectangleBorder(
+                    borderRadius:
+                        BorderRadius.circular(17),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // =====================================================
+  // REAL-TIME STATS CARD
+  // =====================================================
+
+  Widget buildRealtimeStatsCard() {
+    return StreamBuilder<
+        QuerySnapshot<Map<String, dynamic>>>(
+      stream: userJournalsStream(),
+
+      builder: (context, journalSnapshot) {
+        final totalJournals =
+            journalSnapshot.data?.docs.length ?? 0;
+
+        return StreamBuilder<int>(
+          stream: getUserLikesCountStream(),
+
+          builder: (context, likesSnapshot) {
+            final likes =
+                likesSnapshot.data ?? 0;
+
+            return StreamBuilder<
+                DocumentSnapshot<Map<String, dynamic>>>(
+              stream: profileStream(),
+
+              builder: (context, profileSnapshot) {
+                int followers = 0;
+
+                if (profileSnapshot.hasData &&
+                    profileSnapshot.data!.exists) {
+                  final data =
+                      profileSnapshot.data!.data();
+
+                  followers =
+                      (data?['followersCount']
+                                  as num?)
+                              ?.toInt() ??
+                          0;
+                }
+
+                return buildStatsCard(
+                  totalJournals: totalJournals,
+                  followers: followers,
+                  likes: likes,
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // =====================================================
+  // STATS CARD
+  // =====================================================
+
+  Widget buildStatsCard({
+    required int totalJournals,
+    required int followers,
+    required int likes,
+  }) {
     return Container(
-      width: double.infinity,
-
-      padding:
-          const EdgeInsets.all(17),
+      padding: const EdgeInsets.symmetric(
+        vertical: 20,
+        horizontal: 8,
+      ),
 
       decoration: BoxDecoration(
         color: Colors.white,
 
         borderRadius:
-            BorderRadius.circular(17),
+            BorderRadius.circular(22),
 
-        border: Border.all(
-          color:
-              const Color(0xFFE1E6E1),
-        ),
+        boxShadow: [
+          BoxShadow(
+            color:
+                Colors.black.withOpacity(0.035),
+            blurRadius: 18,
+            offset:
+                const Offset(0, 6),
+          ),
+        ],
       ),
 
       child: Row(
         children: [
+          // =================================================
+          // TOTAL JOURNALS
+          // =================================================
 
+          Expanded(
+            child: buildStatItem(
+              icon:
+                  Icons.menu_book_outlined,
+              value: totalJournals,
+              label: 'Total Journals',
+            ),
+          ),
+
+          buildVerticalDivider(),
+
+          // =================================================
+          // FOLLOWERS
+          // =================================================
+
+          Expanded(
+            child: buildStatItem(
+              icon:
+                  Icons.people_outline_rounded,
+              value: followers,
+              label: 'Followers',
+            ),
+          ),
+
+          buildVerticalDivider(),
+
+          // =================================================
+          // LIKES
+          // =================================================
+
+          Expanded(
+            child: buildStatItem(
+              icon:
+                  Icons.favorite_border_rounded,
+              value: likes,
+              label: 'Likes',
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // =====================================================
+  // STAT ITEM
+  // =====================================================
+
+  Widget buildStatItem({
+    required IconData icon,
+    required int value,
+    required String label,
+  }) {
+    return Column(
+      children: [
+        Icon(
+          icon,
+          color: primary,
+          size: 23,
+        ),
+
+        const SizedBox(height: 7),
+
+        Text(
+          '$value',
+
+          style: const TextStyle(
+            color: textDark,
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+
+        const SizedBox(height: 3),
+
+        Text(
+          label,
+
+          textAlign: TextAlign.center,
+
+          style: const TextStyle(
+            color: textMuted,
+            fontSize: 11.5,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ],
+    );
+  }
+
+  // =====================================================
+  // VERTICAL DIVIDER
+  // =====================================================
+
+  Widget buildVerticalDivider() {
+    return Container(
+      height: 55,
+      width: 1,
+      color: Colors.grey.shade200,
+    );
+  }
+
+  // =====================================================
+  // ACCOUNT ITEM
+  // =====================================================
+
+  Widget buildAccountItem({
+    required IconData icon,
+    required String title,
+    required String value,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 17,
+        vertical: 16,
+      ),
+
+      child: Row(
+        children: [
           Container(
-            height: 45,
-            width: 45,
+            height: 44,
+            width: 44,
 
             decoration: BoxDecoration(
-              color:
-                  const Color(0xFFE9F4E7),
-
+              color: lightGreen,
               borderRadius:
                   BorderRadius.circular(13),
             ),
 
             child: Icon(
               icon,
-              color:
-                  const Color(0xFF176B3A),
+              color: primary,
+              size: 20,
             ),
           ),
 
@@ -808,13 +861,13 @@ class _ProfilePageState extends State<ProfilePage> {
                   CrossAxisAlignment.start,
 
               children: [
-
                 Text(
                   title,
+
                   style: const TextStyle(
-                    fontSize: 12,
-                    color:
-                        Color(0xFF7A827C),
+                    color: textMuted,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
 
@@ -822,12 +875,16 @@ class _ProfilePageState extends State<ProfilePage> {
 
                 Text(
                   value,
+
+                  maxLines: 1,
+
+                  overflow:
+                      TextOverflow.ellipsis,
+
                   style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight:
-                        FontWeight.w600,
-                    color:
-                        Color(0xFF26332B),
+                    color: textDark,
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ],
@@ -836,5 +893,116 @@ class _ProfilePageState extends State<ProfilePage> {
         ],
       ),
     );
+  }
+
+  // =====================================================
+  // DIVIDER
+  // =====================================================
+
+  Widget buildDivider() {
+    return Padding(
+      padding: const EdgeInsets.only(
+        left: 75,
+        right: 17,
+      ),
+
+      child: Divider(
+        height: 1,
+        thickness: 1.0,
+        color: Colors.grey.shade200,
+      ),
+    );
+  }
+
+  // =====================================================
+  // ERROR STATE
+  // =====================================================
+
+  Widget buildErrorState() {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+
+        children: [
+          Container(
+            height: 70,
+            width: 70,
+
+            decoration: BoxDecoration(
+              color: lightGreen,
+              borderRadius:
+                  BorderRadius.circular(20),
+            ),
+
+            child: const Icon(
+              Icons.error_outline_rounded,
+              color: primary,
+              size: 35,
+            ),
+          ),
+
+          const SizedBox(height: 16),
+
+          const Text(
+            'Something went wrong',
+
+            style: TextStyle(
+              color: textDark,
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+
+          const SizedBox(height: 15),
+
+          ElevatedButton(
+            onPressed: () {
+              setState(() {});
+            },
+
+            style: ElevatedButton.styleFrom(
+              backgroundColor: primary,
+              foregroundColor: Colors.white,
+              elevation: 0,
+
+              shape:
+                  RoundedRectangleBorder(
+                borderRadius:
+                    BorderRadius.circular(13),
+              ),
+            ),
+
+            child: const Text('Retry'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // =====================================================
+  // MONTH
+  // =====================================================
+
+  String _monthName(int month) {
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+
+    if (month < 1 || month > 12) {
+      return '';
+    }
+
+    return months[month - 1];
   }
 }

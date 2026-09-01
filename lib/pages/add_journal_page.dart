@@ -1,6 +1,10 @@
+
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter_quill/flutter_quill.dart';
 
 class AddJournalPage extends StatefulWidget {
   final String? oldId;
@@ -16,72 +20,194 @@ class AddJournalPage extends StatefulWidget {
     this.oldDate,
   });
 
+  bool get isEditing => oldId != null;
+
   @override
   State<AddJournalPage> createState() => _AddJournalPageState();
 }
 
 class _AddJournalPageState extends State<AddJournalPage> {
-  late TextEditingController titleController;
-  late TextEditingController descriptionController;
+  final FirebaseFirestore firestore = FirebaseFirestore.instance;
+  final FirebaseAuth auth = FirebaseAuth.instance;
 
-  final FocusNode descriptionFocusNode = FocusNode();
+  final TextEditingController titleController =
+      TextEditingController();
+
+  late QuillController quillController;
+
+  final FocusNode editorFocusNode = FocusNode();
+
+  final ScrollController editorScrollController =
+      ScrollController();
 
   DateTime selectedDate = DateTime.now();
 
   bool isSaving = false;
 
-  // Current text formatting states
-  bool isBold = false;
-  bool isItalic = false;
-  bool isUnderline = false;
-  bool isHeading = false;
+  User? get currentUser => auth.currentUser;
+
+  // =========================================================
+  // INIT
+  // =========================================================
 
   @override
   void initState() {
     super.initState();
 
-    titleController = TextEditingController(
-      text: widget.oldTitle ?? '',
+    if (widget.oldTitle != null) {
+      titleController.text = widget.oldTitle!;
+    }
+
+    quillController = _createQuillController(
+      widget.oldDescription,
     );
 
-    descriptionController = TextEditingController(
-      text: widget.oldDescription ?? '',
-    );
+    if (widget.oldDate != null &&
+        widget.oldDate!.trim().isNotEmpty) {
+      final parsedDate = _parseDate(widget.oldDate!);
 
-    // Old date
-    if (widget.oldDate != null) {
-      final parts = widget.oldDate!.split(' ');
-
-      if (parts.length == 3) {
-        try {
-          selectedDate = DateTime(
-            int.parse(parts[2]),
-            int.parse(parts[1]),
-            int.parse(parts[0]),
-          );
-        } catch (_) {}
+      if (parsedDate != null) {
+        selectedDate = parsedDate;
       }
     }
   }
 
+  // =========================================================
+  // CREATE QUILL CONTROLLER
+  // =========================================================
+
+  QuillController _createQuillController(
+    String? oldDescription,
+  ) {
+    if (oldDescription != null &&
+        oldDescription.trim().isNotEmpty) {
+      // -------------------------------------------------------
+      // OLD RICH TEXT JSON
+      // -------------------------------------------------------
+
+      try {
+        final dynamic decoded =
+            jsonDecode(oldDescription);
+
+        if (decoded is List) {
+          final document = Document.fromJson(
+            List<dynamic>.from(decoded),
+          );
+
+          return QuillController(
+            document: document,
+            selection: TextSelection.collapsed(
+              offset: document.length > 0
+                  ? document.length - 1
+                  : 0,
+            ),
+          );
+        }
+      } catch (_) {
+        // Not JSON.
+      }
+
+      // -------------------------------------------------------
+      // OLD NORMAL TEXT
+      // -------------------------------------------------------
+
+      final document = Document();
+
+      document.insert(
+        0,
+        oldDescription,
+      );
+
+      return QuillController(
+        document: document,
+        selection: TextSelection.collapsed(
+          offset: document.length > 0
+              ? document.length - 1
+              : 0,
+        ),
+      );
+    }
+
+    // ---------------------------------------------------------
+    // NEW JOURNAL
+    // ---------------------------------------------------------
+
+    return QuillController.basic();
+  }
+
+  // =========================================================
+  // DISPOSE
+  // =========================================================
+
   @override
   void dispose() {
     titleController.dispose();
-    descriptionController.dispose();
-    descriptionFocusNode.dispose();
+    quillController.dispose();
+    editorFocusNode.dispose();
+    editorScrollController.dispose();
     super.dispose();
   }
 
-  // =====================================================
-  // DATE PICKER
-  // =====================================================
+  // =========================================================
+  // DATE PARSER
+  // =========================================================
 
-  Future<void> selectDate() async {
-    final DateTime? pickedDate = await showDatePicker(
+  DateTime? _parseDate(String value) {
+    try {
+      final parts = value.trim().split(' ');
+
+      if (parts.length != 3) {
+        return null;
+      }
+
+      final day = int.tryParse(parts[0]);
+
+      const months = [
+        'Jan',
+        'Feb',
+        'Mar',
+        'Apr',
+        'May',
+        'Jun',
+        'Jul',
+        'Aug',
+        'Sep',
+        'Oct',
+        'Nov',
+        'Dec',
+      ];
+
+      final month = months.indexOf(parts[1]) + 1;
+
+      final year = int.tryParse(parts[2]);
+
+      if (day == null ||
+          month <= 0 ||
+          year == null) {
+        return null;
+      }
+
+      return DateTime(
+        year,
+        month,
+        day,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // =========================================================
+  // DATE PICKER
+  // =========================================================
+
+  Future<void> pickDate() async {
+    final DateTime? picked =
+        await showDatePicker(
       context: context,
       initialDate: selectedDate,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2035),
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(
@@ -97,253 +223,221 @@ class _AddJournalPageState extends State<AddJournalPage> {
       },
     );
 
-    if (pickedDate != null) {
+    if (picked != null && mounted) {
       setState(() {
-        selectedDate = pickedDate;
+        selectedDate = picked;
       });
     }
   }
 
-  // =====================================================
-  // INSERT TEXT AT CURSOR
-  // =====================================================
+  // =========================================================
+  // FORMAT DATE
+  // =========================================================
 
-  void insertText(String text) {
-    final selection = descriptionController.selection;
+  String formatDate(DateTime date) {
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
 
-    if (!selection.isValid) {
-      descriptionController.text += text;
+    return '${date.day} '
+        '${months[date.month - 1]} '
+        '${date.year}';
+  }
 
-      descriptionController.selection =
-          TextSelection.collapsed(
-        offset: descriptionController.text.length,
-      );
+  // =========================================================
+  // RICH TEXT JSON
+  // =========================================================
 
-      return;
+  String getRichDescription() {
+    return jsonEncode(
+      quillController.document
+          .toDelta()
+          .toJson(),
+    );
+  }
+
+  // =========================================================
+  // PLAIN TEXT
+  // =========================================================
+
+  String getPlainDescription() {
+    return quillController.document
+        .toPlainText()
+        .trim();
+  }
+
+  // =========================================================
+  // INSERT EMOJI
+  // =========================================================
+
+  void insertEmoji(String emoji) {
+    final selection =
+        quillController.selection;
+
+    int index = selection.baseOffset;
+
+    if (index < 0) {
+      index = quillController.document.length - 1;
     }
 
-    final currentText = descriptionController.text;
+    if (index < 0) {
+      index = 0;
+    }
 
-    final newText = currentText.replaceRange(
-      selection.start,
-      selection.end,
-      text,
+    quillController.document.insert(
+      index,
+      emoji,
     );
 
-    descriptionController.value = TextEditingValue(
-      text: newText,
-      selection: TextSelection.collapsed(
-        offset: selection.start + text.length,
+    quillController.updateSelection(
+      TextSelection.collapsed(
+        offset: index + emoji.length,
       ),
+      ChangeSource.local,
     );
 
-    descriptionFocusNode.requestFocus();
+    editorFocusNode.requestFocus();
   }
 
-  // =====================================================
-  // ADD EMOJI
-  // =====================================================
+  // =========================================================
+  // EMOJI BAR
+  // =========================================================
 
-  void addEmoji(String emoji) {
-    insertText('$emoji ');
-  }
-
-  // =====================================================
-  // FORMATTING
-  // =====================================================
-
-  void toggleBold() {
-    setState(() {
-      isBold = !isBold;
-    });
-  }
-
-  void toggleItalic() {
-    setState(() {
-      isItalic = !isItalic;
-    });
-  }
-
-  void toggleUnderline() {
-    setState(() {
-      isUnderline = !isUnderline;
-    });
-  }
-
-  void toggleHeading() {
-    setState(() {
-      isHeading = !isHeading;
-    });
-  }
-
-  // =====================================================
-  // EMOJI PICKER
-  // =====================================================
-
-  void showEmojiPicker() {
+  Widget emojiBar() {
     final emojis = [
-      '😀',
-      '😃',
-      '😄',
-      '😁',
-      '😂',
-      '🤣',
       '😊',
+      '❤️',
+      '😂',
       '😍',
       '🥰',
-      '😘',
-      '😎',
-      '🤗',
-      '🤔',
-      '😢',
-      '😭',
-      '😡',
-      '😴',
-      '🥳',
-      '❤️',
-      '💚',
-      '💙',
-      '💜',
-      '💛',
-      '🖤',
       '✨',
       '🌸',
-      '🌹',
-      '🌻',
-      '🌈',
+      '🌿',
       '☀️',
       '🌙',
       '⭐',
-      '🔥',
-      '💫',
+      '💭',
+      '📝',
       '🎉',
-      '🎂',
       '🙏',
-      '💪',
-      '👍',
-      '👏',
-      '💕',
-      '💔',
-      '☕',
-      '📖',
-      '✍️',
-      '🌿',
+      '💚',
     ];
 
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(25),
-        ),
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(
+        horizontal: 12,
+        vertical: 9,
       ),
-      builder: (context) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  mainAxisAlignment:
-                      MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'Choose Emoji',
-                      style: TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF26352C),
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: () {
-                        Navigator.pop(context);
+      decoration: const BoxDecoration(
+        color: Color(0xFFF3F7F3),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: emojis.map((emoji) {
+            return Padding(
+              padding: const EdgeInsets.only(
+                right: 7,
+              ),
+              child: InkWell(
+                onTap: isSaving
+                    ? null
+                    : () {
+                        insertEmoji(emoji);
                       },
-                      icon: const Icon(Icons.close),
+                borderRadius:
+                    BorderRadius.circular(10),
+                child: Container(
+                  width: 42,
+                  height: 42,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius:
+                        BorderRadius.circular(10),
+                    border: Border.all(
+                      color:
+                          const Color(0xFFE0E8E1),
                     ),
-                  ],
-                ),
-
-                const SizedBox(height: 10),
-
-                SizedBox(
-                  height: 260,
-                  child: GridView.builder(
-                    itemCount: emojis.length,
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 7,
-                      crossAxisSpacing: 8,
-                      mainAxisSpacing: 8,
+                  ),
+                  child: Text(
+                    emoji,
+                    style: const TextStyle(
+                      fontSize: 21,
                     ),
-                    itemBuilder: (context, index) {
-                      return InkWell(
-                        onTap: () {
-                          addEmoji(emojis[index]);
-                          Navigator.pop(context);
-                        },
-                        borderRadius:
-                            BorderRadius.circular(12),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color:
-                                const Color(0xFFF5F8F4),
-                            borderRadius:
-                                BorderRadius.circular(12),
-                          ),
-                          child: Center(
-                            child: Text(
-                              emojis[index],
-                              style: const TextStyle(
-                                fontSize: 25,
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    },
                   ),
                 ),
-              ],
-            ),
-          ),
-        );
-      },
+              ),
+            );
+          }).toList(),
+        ),
+      ),
     );
   }
 
-  // =====================================================
-  // SAVE / UPDATE JOURNAL
-  // =====================================================
+  // =========================================================
+  // SAVE JOURNAL
+  // =========================================================
 
   Future<void> saveJournal() async {
-    if (titleController.text.trim().isEmpty ||
-        descriptionController.text.trim().isEmpty) {
+    final user = currentUser;
+
+    if (user == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Please fill all fields',
+            'Please login first.',
           ),
         ),
       );
-
       return;
     }
 
-    final User? currentUser =
-        FirebaseAuth.instance.currentUser;
+    final title =
+        titleController.text.trim();
 
-    if (currentUser == null) {
+    final plainDescription =
+        getPlainDescription();
+
+    // -------------------------------------------------------
+    // VALIDATION
+    // -------------------------------------------------------
+
+    if (title.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Please login first',
+            'Please enter journal title.',
           ),
         ),
       );
+      return;
+    }
 
+    if (plainDescription.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Please write something in your journal.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    if (isSaving) {
       return;
     }
 
@@ -352,748 +446,979 @@ class _AddJournalPageState extends State<AddJournalPage> {
     });
 
     try {
-      // =================================================
-      // UPDATE
-      // =================================================
+      // =====================================================
+      // EDIT JOURNAL
+      // =====================================================
 
-      if (widget.oldId != null) {
-        await FirebaseFirestore.instance
+      if (widget.isEditing) {
+        final journalRef = firestore
             .collection('journals')
-            .doc(widget.oldId)
-            .update({
-          'title': titleController.text.trim(),
-          'description':
-              descriptionController.text.trim(),
-          'date': Timestamp.fromDate(
-            selectedDate,
-          ),
-          'userId': currentUser.uid,
-        });
+            .doc(widget.oldId);
 
-        if (!mounted) return;
+        final journalDoc =
+            await journalRef.get();
 
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Journal updated successfully',
-            ),
-          ),
+        if (!journalDoc.exists) {
+          throw Exception(
+            'Journal not found.',
+          );
+        }
+
+        final journal =
+            journalDoc.data() ?? {};
+
+        final String ownerId =
+            journal['userId']
+                    ?.toString()
+                    .trim() ??
+                '';
+
+        // ---------------------------------------------------
+        // COLLABORATORS
+        // ---------------------------------------------------
+
+        final dynamic collaboratorsData =
+            journal['collaborators'];
+
+        final List<String> collaborators =
+            collaboratorsData is List
+                ? collaboratorsData
+                    .map(
+                      (id) =>
+                          id.toString().trim(),
+                    )
+                    .where(
+                      (id) =>
+                          id.isNotEmpty,
+                    )
+                    .toSet()
+                    .toList()
+                : <String>[];
+
+        // ---------------------------------------------------
+        // PERMISSION
+        // ---------------------------------------------------
+
+        final bool isOwner =
+            ownerId == user.uid;
+
+        final bool isCollaborator =
+            collaborators.contains(
+          user.uid,
         );
-      }
 
-      // =================================================
-      // CREATE NEW
-      // =================================================
+        if (!isOwner &&
+            !isCollaborator) {
+          if (!mounted) return;
 
-      else {
-        await FirebaseFirestore.instance
-            .collection('journals')
-            .add({
-          'title': titleController.text.trim(),
+          setState(() {
+            isSaving = false;
+          });
+
+          ScaffoldMessenger.of(context)
+              .showSnackBar(
+            const SnackBar(
+              content: Text(
+                'You do not have permission to edit this journal.',
+              ),
+            ),
+          );
+
+          return;
+        }
+
+        // ---------------------------------------------------
+        // UPDATE
+        // ---------------------------------------------------
+
+        await journalRef.update({
+          'title': title,
           'description':
-              descriptionController.text.trim(),
-          'date': Timestamp.fromDate(
+              getRichDescription(),
+          'date':
+              Timestamp.fromDate(
             selectedDate,
           ),
-          'userId': currentUser.uid,
-          'createdAt':
+          'updatedAt':
               FieldValue.serverTimestamp(),
+          'updatedBy':
+              user.uid,
         });
 
         if (!mounted) return;
 
-        ScaffoldMessenger.of(context).showSnackBar(
+        setState(() {
+          isSaving = false;
+        });
+
+        ScaffoldMessenger.of(context)
+            .showSnackBar(
           const SnackBar(
             content: Text(
-              'Journal saved successfully',
+              'Journal updated successfully.',
             ),
           ),
         );
+
+        Navigator.pop(context);
+        return;
       }
+
+      // =====================================================
+      // CREATE NEW JOURNAL
+      // =====================================================
+
+      final userDoc = await firestore
+          .collection('users')
+          .doc(user.uid)
+          .get();
+
+      String userName = 'User';
+
+      if (userDoc.exists) {
+        final data =
+            userDoc.data() ?? {};
+
+        final fetchedName =
+            data['name']
+                    ?.toString()
+                    .trim() ??
+                '';
+
+        if (fetchedName.isNotEmpty) {
+          userName = fetchedName;
+        }
+      }
+
+      // -----------------------------------------------------
+      // ADD JOURNAL
+      // -----------------------------------------------------
+
+      await firestore
+          .collection('journals')
+          .add({
+        'userId': user.uid,
+        'userName': userName,
+        'title': title,
+        'description':
+            getRichDescription(),
+        'date':
+            Timestamp.fromDate(
+          selectedDate,
+        ),
+        'collaborators': [],
+        'createdAt':
+            FieldValue.serverTimestamp(),
+        'updatedAt':
+            FieldValue.serverTimestamp(),
+      });
 
       if (!mounted) return;
+
+      setState(() {
+        isSaving = false;
+      });
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Journal created successfully.',
+          ),
+        ),
+      );
 
       Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
+      setState(() {
+        isSaving = false;
+      });
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(
         SnackBar(
-          content: Text(
-            'Error: $e',
-          ),
+          content:
+              Text('Error saving journal: $e'),
         ),
       );
-    } finally {
-      if (mounted) {
-        setState(() {
-          isSaving = false;
-        });
-      }
     }
   }
 
-  // =====================================================
-  // TITLE INPUT
-  // =====================================================
+  // =========================================================
+  // FIELD DECORATION
+  // =========================================================
 
-  Widget titleInput() {
-    return Column(
-      crossAxisAlignment:
-          CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Journal Title',
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.bold,
-            color: Color(0xFF26352C),
-          ),
+  InputDecoration fieldDecoration({
+    required String hint,
+    required IconData icon,
+  }) {
+    return InputDecoration(
+      hintText: hint,
+      prefixIcon: Icon(
+        icon,
+        color:
+            const Color(0xFF176B3A),
+      ),
+      filled: true,
+      fillColor: Colors.white,
+      hintStyle:
+          const TextStyle(
+        color:
+            Color(0xFF9AA39D),
+        fontSize: 14,
+      ),
+      border:
+          OutlineInputBorder(
+        borderRadius:
+            BorderRadius.circular(15),
+        borderSide:
+            BorderSide.none,
+      ),
+      enabledBorder:
+          OutlineInputBorder(
+        borderRadius:
+            BorderRadius.circular(15),
+        borderSide:
+            const BorderSide(
+          color:
+              Color(0xFFE2EAE3),
         ),
+      ),
+      focusedBorder:
+          OutlineInputBorder(
+        borderRadius:
+            BorderRadius.circular(15),
+        borderSide:
+            const BorderSide(
+          color:
+              Color(0xFF176B3A),
+          width: 1.5,
+        ),
+      ),
+      contentPadding:
+          const EdgeInsets.symmetric(
+        horizontal: 15,
+        vertical: 16,
+      ),
+    );
+  }
 
-        const SizedBox(height: 8),
+  // =========================================================
+  // RICH TEXT EDITOR
+  // =========================================================
 
-        Container(
+  Widget richTextEditor() {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final double width =
+            constraints.maxWidth;
+
+        // Responsive editor height.
+        // Web desktop = larger.
+        // Narrow screen = smaller but still usable.
+        final double editorHeight =
+            width >= 1100
+                ? 430
+                : width >= 700
+                    ? 380
+                    : 320;
+
+        return Container(
+          width: double.infinity,
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius:
-                BorderRadius.circular(16),
+                BorderRadius.circular(15),
             border: Border.all(
-              color: const Color(0xFFE2E9E2),
+              color:
+                  const Color(0xFFE2EAE3),
             ),
-          ),
-          child: TextField(
-            controller: titleController,
-            style: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF26352C),
-            ),
-            decoration: const InputDecoration(
-              hintText:
-                  'Give your journal a title',
-              hintStyle: TextStyle(
-                color: Color(0xFF9AA39D),
-                fontSize: 14,
-              ),
-              prefixIcon: Icon(
-                Icons.title_outlined,
-                color: Color(0xFF176B3A),
-              ),
-              border: InputBorder.none,
-              contentPadding:
-                  EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 17,
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  // =====================================================
-  // FORMATTING TOOLBAR
-  // =====================================================
-
-  Widget formattingToolbar() {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 8,
-        vertical: 7,
-      ),
-      decoration: const BoxDecoration(
-        color: Color(0xFFF0F5F0),
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(16),
-        ),
-      ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            // HEADING
-            toolbarButton(
-              icon: Icons.title,
-              active: isHeading,
-              onTap: toggleHeading,
-              tooltip: 'Heading',
-            ),
-
-            // BOLD
-            toolbarButton(
-              icon: Icons.format_bold,
-              active: isBold,
-              onTap: toggleBold,
-              tooltip: 'Bold',
-            ),
-
-            // ITALIC
-            toolbarButton(
-              icon: Icons.format_italic,
-              active: isItalic,
-              onTap: toggleItalic,
-              tooltip: 'Italic',
-            ),
-
-            // UNDERLINE
-            toolbarButton(
-              icon: Icons.format_underlined,
-              active: isUnderline,
-              onTap: toggleUnderline,
-              tooltip: 'Underline',
-            ),
-
-            const SizedBox(width: 5),
-
-            Container(
-              height: 25,
-              width: 1,
-              color: const Color(0xFFD5DED6),
-            ),
-
-            const SizedBox(width: 5),
-
-            // EMOJI
-            toolbarButton(
-              icon: Icons.emoji_emotions_outlined,
-              active: false,
-              onTap: showEmojiPicker,
-              tooltip: 'Emoji',
-            ),
-
-            // BULLET
-            toolbarButton(
-              icon: Icons.format_list_bulleted,
-              active: false,
-              onTap: () {
-                insertText('• ');
-              },
-              tooltip: 'Bullet',
-            ),
-
-            // CHECKLIST
-            toolbarButton(
-              icon: Icons.check_box_outlined,
-              active: false,
-              onTap: () {
-                insertText('☐ ');
-              },
-              tooltip: 'Checklist',
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // =====================================================
-  // TOOLBAR BUTTON
-  // =====================================================
-
-  Widget toolbarButton({
-    required IconData icon,
-    required bool active,
-    required VoidCallback onTap,
-    required String tooltip,
-  }) {
-    return Tooltip(
-      message: tooltip,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius:
-            BorderRadius.circular(10),
-        child: Container(
-          height: 40,
-          width: 40,
-          margin:
-              const EdgeInsets.symmetric(
-            horizontal: 2,
-          ),
-          decoration: BoxDecoration(
-            color: active
-                ? const Color(0xFF176B3A)
-                : Colors.transparent,
-            borderRadius:
-                BorderRadius.circular(10),
-          ),
-          child: Icon(
-            icon,
-            size: 21,
-            color: active
-                ? Colors.white
-                : const Color(0xFF536158),
-          ),
-        ),
-      ),
-    );
-  }
-
-  // =====================================================
-  // JOURNAL TEXT FIELD
-  // =====================================================
-
-  Widget journalEditor() {
-    TextStyle textStyle;
-
-    if (isHeading) {
-      textStyle = const TextStyle(
-        fontSize: 21,
-        fontWeight: FontWeight.bold,
-        color: Color(0xFF26352C),
-        height: 1.6,
-      );
-    } else {
-      textStyle = TextStyle(
-        fontSize: 15,
-        fontWeight: isBold
-            ? FontWeight.bold
-            : FontWeight.normal,
-        fontStyle: isItalic
-            ? FontStyle.italic
-            : FontStyle.normal,
-        decoration: isUnderline
-            ? TextDecoration.underline
-            : TextDecoration.none,
-        color: const Color(0xFF26352C),
-        height: 1.6,
-      );
-    }
-
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius:
-            BorderRadius.circular(16),
-        border: Border.all(
-          color: const Color(0xFFE2E9E2),
-        ),
-      ),
-      child: Column(
-        children: [
-          formattingToolbar(),
-
-          const Divider(
-            height: 1,
-            color: Color(0xFFE2E9E2),
-          ),
-
-          TextField(
-            controller: descriptionController,
-            focusNode: descriptionFocusNode,
-            maxLines: 12,
-            minLines: 9,
-            style: textStyle,
-            decoration: const InputDecoration(
-              hintText:
-                  'Write your thoughts here...',
-              hintStyle: TextStyle(
-                color: Color(0xFF9AA39D),
-                fontSize: 14,
-              ),
-              border: InputBorder.none,
-              contentPadding:
-                  EdgeInsets.all(17),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // =====================================================
-  // BUILD
-  // =====================================================
-
-  @override
-  Widget build(BuildContext context) {
-    final bool isEditing =
-        widget.oldId != null;
-
-    return Scaffold(
-      backgroundColor:
-          const Color(0xFFF5F8F4),
-
-      appBar: AppBar(
-        backgroundColor:
-            const Color(0xFFF5F8F4),
-        elevation: 0,
-
-        leading: IconButton(
-          onPressed: () {
-            Navigator.pop(context);
-          },
-          icon: const Icon(
-            Icons.arrow_back_ios_new,
-            color: Color(0xFF26352C),
-            size: 20,
-          ),
-        ),
-
-        title: Text(
-          isEditing
-              ? 'Edit Journal'
-              : 'New Journal',
-          style: const TextStyle(
-            color: Color(0xFF26352C),
-            fontSize: 21,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      ),
-
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding:
-              const EdgeInsets.fromLTRB(
-            20,
-            10,
-            20,
-            30,
           ),
           child: Column(
-            crossAxisAlignment:
-                CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
               // =================================================
-              // BANNER
+              // TOOLBAR
               // =================================================
 
               Container(
                 width: double.infinity,
-                padding:
-                    const EdgeInsets.all(20),
-                decoration: BoxDecoration(
+                decoration:
+                    const BoxDecoration(
                   color:
-                      const Color(0xFF176B3A),
+                      Color(0xFFF3F7F3),
                   borderRadius:
-                      BorderRadius.circular(22),
+                      BorderRadius.only(
+                    topLeft:
+                        Radius.circular(15),
+                    topRight:
+                        Radius.circular(15),
+                  ),
                 ),
-                child: Row(
-                  children: [
-                    Container(
-                      height: 52,
-                      width: 52,
-                      decoration:
-                          BoxDecoration(
-                        color: Colors.white
-                            .withOpacity(0.15),
-                        borderRadius:
-                            BorderRadius.circular(
-                          16,
-                        ),
-                      ),
-                      child: const Icon(
-                        Icons
-                            .auto_stories_outlined,
-                        color: Colors.white,
-                        size: 27,
-                      ),
+                child: SingleChildScrollView(
+                  scrollDirection:
+                      Axis.horizontal,
+                  child:
+                      QuillSimpleToolbar(
+                    controller:
+                        quillController,
+                    config:
+                        const QuillSimpleToolbarConfig(
+                      // IMPORTANT:
+                      // This exists in 11.5.1
+                      multiRowsDisplay: true,
+
+                      // Main formatting
+                      showBoldButton: true,
+                      showItalicButton: true,
+                      showUnderLineButton: true,
+
+                      // Heading
+                      showHeaderStyle: true,
+
+                      // Lists
+                      showListNumbers: true,
+                      showListBullets: true,
+                      showListCheck: false,
+
+                      // Alignment
+                      showAlignmentButtons: true,
+
+                      // Text colors
+                      showColorButton: true,
+                      showBackgroundColorButton: false,
+
+                      // Link
+                      showLink: true,
+
+                      // Undo / Redo
+                      showUndo: true,
+                      showRedo: true,
+
+                      // Hide unnecessary controls
+                      showFontFamily: false,
+                      showFontSize: false,
+                      showStrikeThrough: false,
+                      showInlineCode: false,
+                      showClearFormat: false,
+                      showCodeBlock: false,
+                      showQuote: false,
+                      showIndent: false,
+                      showDirection: false,
+                      showSearchButton: false,
+                      showSubscript: false,
+                      showSuperscript: false,
+
+                      // Small spacing
+                      toolbarRunSpacing: 3,
+                      toolbarSectionSpacing: 3,
                     ),
-
-                    const SizedBox(width: 14),
-
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment:
-                            CrossAxisAlignment
-                                .start,
-                        children: [
-                          Text(
-                            isEditing
-                                ? 'Update your thoughts'
-                                : 'Write your thoughts',
-                            style:
-                                const TextStyle(
-                              color:
-                                  Colors.white,
-                              fontSize: 17,
-                              fontWeight:
-                                  FontWeight.bold,
-                            ),
-                          ),
-
-                          const SizedBox(
-                              height: 5),
-
-                          const Text(
-                            'Write freely, add emojis and make your journal beautiful.',
-                            style:
-                                TextStyle(
-                              color: Color(
-                                0xFFDCEDE2,
-                              ),
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
 
-              const SizedBox(height: 25),
-
               // =================================================
-              // TITLE
+              // EMOJIS
               // =================================================
 
-              titleInput(),
-
-              const SizedBox(height: 20),
+              emojiBar(),
 
               // =================================================
-              // DATE
+              // EDITOR
               // =================================================
 
-              const Text(
-                'Date',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight:
-                      FontWeight.bold,
-                  color:
-                      Color(0xFF26352C),
-                ),
-              ),
-
-              const SizedBox(height: 8),
-
-              GestureDetector(
-                onTap: selectDate,
-                child: Container(
-                  width: double.infinity,
+              SizedBox(
+                width: double.infinity,
+                height: editorHeight,
+                child: Padding(
                   padding:
                       const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 16,
+                    horizontal: 18,
+                    vertical: 14,
                   ),
-                  decoration:
-                      BoxDecoration(
-                    color: Colors.white,
-                    borderRadius:
-                        BorderRadius.circular(
-                      16,
-                    ),
-                    border: Border.all(
-                      color: const Color(
-                        0xFFE2E9E2,
-                      ),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        height: 40,
-                        width: 40,
-                        decoration:
-                            BoxDecoration(
-                          color: const Color(
-                            0xFFE8F3E9,
-                          ),
-                          borderRadius:
-                              BorderRadius
-                                  .circular(
-                            12,
-                          ),
-                        ),
-                        child: const Icon(
-                          Icons
-                              .calendar_today_outlined,
-                          color: Color(
-                            0xFF176B3A,
-                          ),
-                          size: 20,
-                        ),
-                      ),
+                  child: QuillEditor(
+                    controller:
+                        quillController,
+                    focusNode:
+                        editorFocusNode,
+                    scrollController:
+                        editorScrollController,
+                    config:
+                        const QuillEditorConfig(
+                      placeholder:
+                          'Write your thoughts here...',
 
-                      const SizedBox(
-                          width: 12),
+                      padding:
+                          EdgeInsets.zero,
 
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment:
-                              CrossAxisAlignment
-                                  .start,
-                          children: [
-                            const Text(
-                              'Selected Date',
-                              style:
-                                  TextStyle(
-                                fontSize: 11,
-                                color: Color(
-                                  0xFF8A938C,
-                                ),
-                              ),
-                            ),
+                      expands: false,
 
-                            const SizedBox(
-                                height: 3),
+                      scrollable: true,
 
-                            Text(
-                              '${selectedDate.day} '
-                              '${selectedDate.month} '
-                              '${selectedDate.year}',
-                              style:
-                                  const TextStyle(
-                                fontSize: 15,
-                                fontWeight:
-                                    FontWeight.w600,
-                                color: Color(
-                                  0xFF26352C,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      const Icon(
-                        Icons
-                            .keyboard_arrow_down,
-                        color:
-                            Color(0xFF176B3A),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 20),
-
-              // =================================================
-              // JOURNAL EDITOR
-              // =================================================
-
-              const Text(
-                'Your Journal',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight:
-                      FontWeight.bold,
-                  color:
-                      Color(0xFF26352C),
-                ),
-              ),
-
-              const SizedBox(height: 8),
-
-              journalEditor(),
-
-              const SizedBox(height: 25),
-
-              // =================================================
-              // SAVE
-              // =================================================
-
-              SizedBox(
-                width: double.infinity,
-                height: 55,
-                child: ElevatedButton(
-                  onPressed:
-                      isSaving
-                          ? null
-                          : saveJournal,
-                  style:
-                      ElevatedButton.styleFrom(
-                    backgroundColor:
-                        const Color(
-                      0xFF176B3A,
-                    ),
-                    disabledBackgroundColor:
-                        const Color(
-                      0xFF9AB7A4,
-                    ),
-                    foregroundColor:
-                        Colors.white,
-                    elevation: 0,
-                    shape:
-                        RoundedRectangleBorder(
-                      borderRadius:
-                          BorderRadius.circular(
-                        16,
-                      ),
-                    ),
-                  ),
-                  child: isSaving
-                      ? const SizedBox(
-                          height: 23,
-                          width: 23,
-                          child:
-                              CircularProgressIndicator(
-                            strokeWidth: 2.5,
-                            color:
-                                Colors.white,
-                          ),
-                        )
-                      : Row(
-                          mainAxisAlignment:
-                              MainAxisAlignment
-                                  .center,
-                          children: [
-                            Icon(
-                              isEditing
-                                  ? Icons
-                                      .check_circle_outline
-                                  : Icons
-                                      .save_outlined,
-                              size: 21,
-                            ),
-
-                            const SizedBox(
-                                width: 9),
-
-                            Text(
-                              isEditing
-                                  ? 'Update Journal'
-                                  : 'Save Journal',
-                              style:
-                                  const TextStyle(
-                                fontSize: 16,
-                                fontWeight:
-                                    FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
-                ),
-              ),
-
-              const SizedBox(height: 12),
-
-              // =================================================
-              // CANCEL
-              // =================================================
-
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: TextButton(
-                  onPressed: isSaving
-                      ? null
-                      : () {
-                          Navigator.pop(
-                            context,
-                          );
-                        },
-                  child: const Text(
-                    'Cancel',
-                    style: TextStyle(
-                      color:
-                          Color(0xFF6F7972),
-                      fontSize: 14,
-                      fontWeight:
-                          FontWeight.w600,
+                      minHeight: 250,
                     ),
                   ),
                 ),
               ),
             ],
           ),
+        );
+      },
+    );
+  }
+
+  // =========================================================
+  // BUILD
+  // =========================================================
+
+  @override
+  Widget build(
+    BuildContext context,
+  ) {
+    final bool editing =
+        widget.isEditing;
+
+    return Scaffold(
+      backgroundColor:
+          const Color(0xFFF5F8F4),
+
+      // =====================================================
+      // APP BAR
+      // =====================================================
+
+      appBar: AppBar(
+        backgroundColor:
+            const Color(0xFFF5F8F4),
+        elevation: 0,
+        leading:
+            IconButton(
+          onPressed:
+              isSaving
+                  ? null
+                  : () {
+                      Navigator.pop(
+                        context,
+                      );
+                    },
+          icon: const Icon(
+            Icons
+                .arrow_back_ios_new,
+            color:
+                Color(0xFF26352C),
+            size: 20,
+          ),
+        ),
+        title: Text(
+          editing
+              ? 'Edit Journal'
+              : 'New Journal',
+          style:
+              const TextStyle(
+            color:
+                Color(0xFF26352C),
+            fontWeight:
+                FontWeight.bold,
+          ),
+        ),
+      ),
+
+      // =====================================================
+      // BODY
+      // =====================================================
+
+      body:
+          SingleChildScrollView(
+        child: Center(
+          child: ConstrainedBox(
+            constraints:
+                const BoxConstraints(
+              maxWidth: 1150,
+            ),
+            child: Padding(
+              padding:
+                  const EdgeInsets.fromLTRB(
+                20,
+                10,
+                20,
+                40,
+              ),
+              child: Column(
+                crossAxisAlignment:
+                    CrossAxisAlignment.start,
+                children: [
+                  // =================================================
+                  // HEADER CARD
+                  // =================================================
+
+                  Container(
+                    width:
+                        double.infinity,
+                    padding:
+                        const EdgeInsets.all(
+                      20,
+                    ),
+                    decoration:
+                        BoxDecoration(
+                      color:
+                          const Color(
+                        0xFFE8F3E9,
+                      ),
+                      borderRadius:
+                          BorderRadius.circular(
+                        22,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          height: 52,
+                          width: 52,
+                          decoration:
+                              BoxDecoration(
+                            color:
+                                Colors.white,
+                            borderRadius:
+                                BorderRadius
+                                    .circular(
+                              15,
+                            ),
+                          ),
+                          child:
+                              const Icon(
+                            Icons
+                                .auto_stories_outlined,
+                            color:
+                                Color(
+                              0xFF176B3A,
+                            ),
+                            size: 27,
+                          ),
+                        ),
+
+                        const SizedBox(
+                          width: 14,
+                        ),
+
+                        Expanded(
+                          child:
+                              Column(
+                            crossAxisAlignment:
+                                CrossAxisAlignment
+                                    .start,
+                            children: [
+                              Text(
+                                editing
+                                    ? 'Update your journal'
+                                    : 'Write your thoughts',
+                                style:
+                                    const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight:
+                                      FontWeight
+                                          .bold,
+                                  color:
+                                      Color(
+                                    0xFF26352C,
+                                  ),
+                                ),
+                              ),
+
+                              const SizedBox(
+                                height: 4,
+                              ),
+
+                              Text(
+                                editing
+                                    ? 'Make changes to your journal entry.'
+                                    : 'Capture your thoughts and memories.',
+                                style:
+                                    const TextStyle(
+                                  fontSize: 11,
+                                  height: 1.4,
+                                  color:
+                                      Color(
+                                    0xFF657068,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(
+                    height: 25,
+                  ),
+
+                  // =================================================
+                  // TITLE
+                  // =================================================
+
+                  const Text(
+                    'Journal Title',
+                    style:
+                        TextStyle(
+                      fontSize: 14,
+                      fontWeight:
+                          FontWeight.bold,
+                      color:
+                          Color(
+                        0xFF26352C,
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(
+                    height: 8,
+                  ),
+
+                  TextField(
+                    controller:
+                        titleController,
+                    enabled:
+                        !isSaving,
+                    textCapitalization:
+                        TextCapitalization
+                            .sentences,
+                    decoration:
+                        fieldDecoration(
+                      hint:
+                          'Enter journal title',
+                      icon:
+                          Icons
+                              .title_outlined,
+                    ),
+                  ),
+
+                  const SizedBox(
+                    height: 20,
+                  ),
+
+                  // =================================================
+                  // JOURNAL
+                  // =================================================
+
+                  const Text(
+                    'Your Journal',
+                    style:
+                        TextStyle(
+                      fontSize: 14,
+                      fontWeight:
+                          FontWeight.bold,
+                      color:
+                          Color(
+                        0xFF26352C,
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(
+                    height: 8,
+                  ),
+
+                  richTextEditor(),
+
+                  const SizedBox(
+                    height: 20,
+                  ),
+
+                  // =================================================
+                  // DATE
+                  // =================================================
+
+                  const Text(
+                    'Date',
+                    style:
+                        TextStyle(
+                      fontSize: 14,
+                      fontWeight:
+                          FontWeight.bold,
+                      color:
+                          Color(
+                        0xFF26352C,
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(
+                    height: 8,
+                  ),
+
+                  InkWell(
+                    onTap:
+                        isSaving
+                            ? null
+                            : pickDate,
+                    borderRadius:
+                        BorderRadius
+                            .circular(
+                      15,
+                    ),
+                    child:
+                        Container(
+                      width:
+                          double.infinity,
+                      padding:
+                          const EdgeInsets
+                              .symmetric(
+                        horizontal: 15,
+                        vertical: 16,
+                      ),
+                      decoration:
+                          BoxDecoration(
+                        color:
+                            Colors.white,
+                        borderRadius:
+                            BorderRadius
+                                .circular(
+                          15,
+                        ),
+                        border:
+                            Border.all(
+                          color:
+                              const Color(
+                            0xFFE2EAE3,
+                          ),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons
+                                .calendar_today_outlined,
+                            color:
+                                Color(
+                              0xFF176B3A,
+                            ),
+                            size: 21,
+                          ),
+
+                          const SizedBox(
+                            width: 12,
+                          ),
+
+                          Expanded(
+                            child:
+                                Text(
+                              formatDate(
+                                selectedDate,
+                              ),
+                              style:
+                                  const TextStyle(
+                                fontSize: 14,
+                                fontWeight:
+                                    FontWeight
+                                        .w600,
+                                color:
+                                    Color(
+                                  0xFF26352C,
+                                ),
+                              ),
+                            ),
+                          ),
+
+                          const Icon(
+                            Icons
+                                .keyboard_arrow_down,
+                            color:
+                                Color(
+                              0xFF7A857D,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(
+                    height: 30,
+                  ),
+
+                  // =================================================
+                  // COLLABORATION INFO
+                  // =================================================
+
+                  if (editing)
+                    Container(
+                      width:
+                          double.infinity,
+                      padding:
+                          const EdgeInsets
+                              .all(
+                        14,
+                      ),
+                      decoration:
+                          BoxDecoration(
+                        color:
+                            const Color(
+                          0xFFE8F3E9,
+                        ),
+                        borderRadius:
+                            BorderRadius
+                                .circular(
+                          14,
+                        ),
+                      ),
+                      child:
+                          const Row(
+                        crossAxisAlignment:
+                            CrossAxisAlignment
+                                .start,
+                        children: [
+                          Icon(
+                            Icons
+                                .group_outlined,
+                            color:
+                                Color(
+                              0xFF176B3A,
+                            ),
+                            size: 20,
+                          ),
+
+                          SizedBox(
+                            width: 10,
+                          ),
+
+                          Expanded(
+                            child:
+                                Text(
+                              'If you are an accepted collaborator, '
+                              'you can edit this journal. The journal '
+                              'owner and collaborators will remain unchanged.',
+                              style:
+                                  TextStyle(
+                                fontSize: 11,
+                                height: 1.5,
+                                color:
+                                    Color(
+                                  0xFF536057,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                  if (editing)
+                    const SizedBox(
+                      height: 20,
+                    ),
+
+                  // =================================================
+                  // SAVE BUTTON
+                  // =================================================
+
+                  SizedBox(
+                    width:
+                        double.infinity,
+                    height: 54,
+                    child:
+                        ElevatedButton(
+                      onPressed:
+                          isSaving
+                              ? null
+                              : saveJournal,
+                      style:
+                          ElevatedButton
+                              .styleFrom(
+                        backgroundColor:
+                            const Color(
+                          0xFF176B3A,
+                        ),
+                        disabledBackgroundColor:
+                            const Color(
+                          0xFF9CAF9F,
+                        ),
+                        foregroundColor:
+                            Colors.white,
+                        elevation: 0,
+                        shape:
+                            RoundedRectangleBorder(
+                          borderRadius:
+                              BorderRadius
+                                  .circular(
+                            15,
+                          ),
+                        ),
+                      ),
+                      child:
+                          isSaving
+                              ? const SizedBox(
+                                  height: 22,
+                                  width: 22,
+                                  child:
+                                      CircularProgressIndicator(
+                                    strokeWidth:
+                                        2.5,
+                                    color:
+                                        Colors.white,
+                                  ),
+                                )
+                              : Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment
+                                          .center,
+                                  children: [
+                                    Icon(
+                                      editing
+                                          ? Icons
+                                              .save_outlined
+                                          : Icons
+                                              .add,
+                                      size: 21,
+                                    ),
+
+                                    const SizedBox(
+                                      width: 8,
+                                    ),
+
+                                    Text(
+                                      editing
+                                          ? 'Update Journal'
+                                          : 'Save Journal',
+                                      style:
+                                          const TextStyle(
+                                        fontSize: 15,
+                                        fontWeight:
+                                            FontWeight
+                                                .bold,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                    ),
+                  ),
+
+                  const SizedBox(
+                    height: 12,
+                  ),
+
+                  if (!editing)
+                    const Center(
+                      child: Text(
+                        'Your journal will be saved securely.',
+                        style:
+                            TextStyle(
+                          fontSize: 11,
+                          color:
+                              Color(
+                            0xFF8A948D,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );
   }
 }
+

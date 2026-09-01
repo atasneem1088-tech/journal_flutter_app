@@ -2,13 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:shimmer/shimmer.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_quill/flutter_quill.dart';
 
 import 'firebase_options.dart';
 
 import 'pages/signup_page.dart';
 import 'pages/profile_page.dart';
 import 'pages/journal_page.dart';
+import 'pages/collaboration_details_page.dart';
 import 'pages/add_journal_page.dart';
 import 'pages/journal_detail_page.dart';
 
@@ -35,14 +38,24 @@ class MyApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'My Journal',
 
+      localizationsDelegates: const [
+        FlutterQuillLocalizations.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+
+      supportedLocales: const [
+        Locale('en'),
+      ],
+
       theme: ThemeData(
         scaffoldBackgroundColor: const Color(0xFFF5F8F4),
-
         colorScheme: ColorScheme.fromSeed(
           seedColor: const Color(0xFF176B3A),
         ),
-
         fontFamily: 'Roboto',
+        useMaterial3: true,
 
         appBarTheme: const AppBarTheme(
           backgroundColor: Color(0xFFF5F8F4),
@@ -70,83 +83,40 @@ class MainPage extends StatefulWidget {
 class _MainPageState extends State<MainPage> {
   int currentIndex = 0;
 
-  String userName = '';
+  // =====================================================
+  // CHANGE TAB
+  // =====================================================
 
-  bool isLoadingUser = true;
+  void changeTab(int index) {
+    if (!mounted) return;
 
-  @override
-  void initState() {
-    super.initState();
-
-    getUserName();
+    setState(() {
+      currentIndex = index;
+    });
   }
 
   // =====================================================
-  // GET CURRENT USER NAME
+  // OPEN ADD JOURNAL
   // =====================================================
 
-  Future<void> getUserName() async {
-    final User? currentUser =
-        FirebaseAuth.instance.currentUser;
-
-    if (currentUser == null) {
-      if (!mounted) return;
-
-      setState(() {
-        userName = '';
-        isLoadingUser = false;
-      });
-
-      return;
-    }
-
-    try {
-      final DocumentSnapshot<Map<String, dynamic>>
-          userDocument =
-          await FirebaseFirestore.instance
-              .collection('users')
-              .doc(currentUser.uid)
-              .get();
-
-      if (!mounted) return;
-
-      final data = userDocument.data();
-
-      setState(() {
-        userName = data?['name']?.toString() ?? '';
-        isLoadingUser = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-
-      setState(() {
-        userName = '';
-        isLoadingUser = false;
-      });
-    }
-  }
-
-  // =====================================================
-  // ADD JOURNAL FROM HOME
-  // =====================================================
-
-  Future<void> addJournalFromHome() async {
-    await Navigator.push(
-      context,
+  Future<void> openAddJournal() async {
+    await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (context) => const AddJournalPage(),
+        builder: (_) => const AddJournalPage(),
       ),
     );
 
     if (!mounted) return;
 
+    // After creating/editing journal,
+    // go to Journal tab.
     setState(() {
       currentIndex = 2;
     });
   }
 
   // =====================================================
-  // BACK BUTTON
+  // BACK
   // =====================================================
 
   void handleBack() {
@@ -158,7 +128,7 @@ class _MainPageState extends State<MainPage> {
   }
 
   // =====================================================
-  // BUILD MAIN PAGE
+  // BUILD
   // =====================================================
 
   @override
@@ -167,36 +137,30 @@ class _MainPageState extends State<MainPage> {
       canPop: false,
 
       onPopInvokedWithResult: (didPop, result) {
-        if (!didPop) {
-          handleBack();
-        }
+        if (didPop) return;
+
+        handleBack();
       },
 
       child: Scaffold(
+        backgroundColor: const Color(0xFFF5F8F4),
+
+        // =================================================
+        // BODY
+        // =================================================
+
         body: IndexedStack(
           index: currentIndex,
 
           children: [
-            // =================================================
-            // HOME
-            // =================================================
-
-            isLoadingUser
-                ? const HomeShimmer()
-                : HomePage(
-                    userName: userName,
-                    onAddJournal: addJournalFromHome,
-                  ),
-
-            // =================================================
-            // PROFILE
-            // =================================================
+            HomePage(
+              onAddJournal: openAddJournal,
+              onProfileTap: () {
+                changeTab(1);
+              },
+            ),
 
             const ProfilePage(),
-
-            // =================================================
-            // JOURNAL
-            // =================================================
 
             const JournalPage(),
           ],
@@ -209,21 +173,15 @@ class _MainPageState extends State<MainPage> {
         bottomNavigationBar: BottomNavigationBar(
           currentIndex: currentIndex,
 
-          onTap: (index) {
-            setState(() {
-              currentIndex = index;
-            });
-          },
+          onTap: changeTab,
 
           type: BottomNavigationBarType.fixed,
 
           backgroundColor: Colors.white,
 
-          selectedItemColor:
-              const Color(0xFF176B3A),
+          selectedItemColor: const Color(0xFF176B3A),
 
-          unselectedItemColor:
-              const Color(0xFF9AA39D),
+          unselectedItemColor: const Color(0xFF9AA39D),
 
           elevation: 12,
 
@@ -238,20 +196,38 @@ class _MainPageState extends State<MainPage> {
 
           items: const [
             BottomNavigationBarItem(
-              icon: Icon(Icons.home_outlined),
-              activeIcon: Icon(Icons.home),
+              icon: Icon(
+                LucideIcons.house,
+                size: 22,
+              ),
+              activeIcon: Icon(
+                LucideIcons.house,
+                size: 23,
+              ),
               label: 'Home',
             ),
 
             BottomNavigationBarItem(
-              icon: Icon(Icons.person_outline),
-              activeIcon: Icon(Icons.person),
+              icon: Icon(
+                LucideIcons.userPen,
+                size: 22,
+              ),
+              activeIcon: Icon(
+                LucideIcons.userPen,
+                size: 23,
+              ),
               label: 'My Profile',
             ),
 
             BottomNavigationBarItem(
-              icon: Icon(Icons.menu_book_outlined),
-              activeIcon: Icon(Icons.menu_book),
+              icon: Icon(
+                LucideIcons.notebookPen,
+                size: 22,
+              ),
+              activeIcon: Icon(
+                LucideIcons.notebookPen,
+                size: 23,
+              ),
               label: 'Journal',
             ),
           ],
@@ -266,22 +242,55 @@ class _MainPageState extends State<MainPage> {
 // =====================================================
 
 class HomePage extends StatelessWidget {
-  final String userName;
-
   final VoidCallback onAddJournal;
+  final VoidCallback onProfileTap;
 
   const HomePage({
     super.key,
-    required this.userName,
     required this.onAddJournal,
+    required this.onProfileTap,
   });
 
   // =====================================================
-  // GET ALL JOURNALS
+  // USER NAME
   // =====================================================
 
-  Stream<QuerySnapshot<Map<String, dynamic>>>
-      getAllJournals() {
+  Future<String> getUserName() async {
+    final user = FirebaseAuth.instance.currentUser;
+
+    if (user == null) {
+      return 'User';
+    }
+
+    try {
+      final document = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .get();
+
+      if (!document.exists) {
+        return 'User';
+      }
+
+      final data = document.data();
+
+      final name = data?['name']?.toString().trim();
+
+      if (name == null || name.isEmpty) {
+        return 'User';
+      }
+
+      return name;
+    } catch (_) {
+      return 'User';
+    }
+  }
+
+  // =====================================================
+  // JOURNALS
+  // =====================================================
+
+  Stream<QuerySnapshot<Map<String, dynamic>>> getAllJournals() {
     return FirebaseFirestore.instance
         .collection('journals')
         .orderBy(
@@ -292,22 +301,19 @@ class HomePage extends StatelessWidget {
   }
 
   // =====================================================
-  // GET JOURNAL USER NAME
+  // USER NAME FOR JOURNAL
   // =====================================================
 
-  Future<String> getJournalUserName(
-    String userId,
-  ) async {
-    try {
-      if (userId.isEmpty) {
-        return 'Unknown User';
-      }
+  Future<String> getJournalUserName(String userId) async {
+    if (userId.isEmpty) {
+      return 'Unknown User';
+    }
 
-      final document =
-          await FirebaseFirestore.instance
-              .collection('users')
-              .doc(userId)
-              .get();
+    try {
+      final document = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(userId)
+          .get();
 
       if (!document.exists) {
         return 'Unknown User';
@@ -315,15 +321,14 @@ class HomePage extends StatelessWidget {
 
       final data = document.data();
 
-      return data?['name']?.toString() ??
-          'Unknown User';
-    } catch (e) {
+      return data?['name']?.toString() ?? 'Unknown User';
+    } catch (_) {
       return 'Unknown User';
     }
   }
 
   // =====================================================
-  // GET LIKES
+  // LIKES
   // =====================================================
 
   Stream<QuerySnapshot<Map<String, dynamic>>> getLikes(
@@ -336,63 +341,49 @@ class HomePage extends StatelessWidget {
         .snapshots();
   }
 
-  // =====================================================
-  // CHECK LIKE
-  // =====================================================
+  Future<bool> isLiked(String journalId) async {
+    final user = FirebaseAuth.instance.currentUser;
 
-  Future<bool> isLiked(
-    String journalId,
-  ) async {
-    final user =
-        FirebaseAuth.instance.currentUser;
+    if (user == null) return false;
 
-    if (user == null) {
+    try {
+      final document = await FirebaseFirestore.instance
+          .collection('journals')
+          .doc(journalId)
+          .collection('likes')
+          .doc(user.uid)
+          .get();
+
+      return document.exists;
+    } catch (_) {
       return false;
     }
-
-    final document =
-        await FirebaseFirestore.instance
-            .collection('journals')
-            .doc(journalId)
-            .collection('likes')
-            .doc(user.uid)
-            .get();
-
-    return document.exists;
   }
 
-  // =====================================================
-  // LIKE / UNLIKE
-  // =====================================================
+  Future<void> toggleLike(String journalId) async {
+    final user = FirebaseAuth.instance.currentUser;
 
-  Future<void> toggleLike(
-    String journalId,
-  ) async {
-    final user =
-        FirebaseAuth.instance.currentUser;
+    if (user == null) return;
 
-    if (user == null) {
-      return;
-    }
+    try {
+      final reference = FirebaseFirestore.instance
+          .collection('journals')
+          .doc(journalId)
+          .collection('likes')
+          .doc(user.uid);
 
-    final reference =
-        FirebaseFirestore.instance
-            .collection('journals')
-            .doc(journalId)
-            .collection('likes')
-            .doc(user.uid);
+      final document = await reference.get();
 
-    final document =
-        await reference.get();
-
-    if (document.exists) {
-      await reference.delete();
-    } else {
-      await reference.set({
-        'userId': user.uid,
-        'createdAt':
-            FieldValue.serverTimestamp(),
-      });
+      if (document.exists) {
+        await reference.delete();
+      } else {
+        await reference.set({
+          'userId': user.uid,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      }
+    } catch (e) {
+      debugPrint('Like error: $e');
     }
   }
 
@@ -404,123 +395,79 @@ class HomePage extends StatelessWidget {
     BuildContext context,
     String journalId,
   ) async {
-    final controller =
-        TextEditingController();
+    final controller = TextEditingController();
 
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.white,
 
-      shape:
-          const RoundedRectangleBorder(
-        borderRadius:
-            BorderRadius.vertical(
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
           top: Radius.circular(28),
         ),
       ),
 
-      builder: (context) {
+      builder: (sheetContext) {
         return Padding(
           padding: EdgeInsets.only(
             left: 20,
             right: 20,
             top: 20,
             bottom:
-                MediaQuery.of(context)
-                        .viewInsets
-                        .bottom +
-                    20,
+                MediaQuery.of(sheetContext).viewInsets.bottom + 20,
           ),
 
           child: SizedBox(
             height:
-                MediaQuery.of(context)
-                        .size
-                        .height *
-                    0.65,
+                MediaQuery.of(sheetContext).size.height * 0.65,
 
             child: Column(
               children: [
-                // HEADER
-
                 Row(
                   mainAxisAlignment:
-                      MainAxisAlignment
-                          .spaceBetween,
+                      MainAxisAlignment.spaceBetween,
 
                   children: [
                     const Text(
                       'Comments',
-
-                      style:
-                          TextStyle(
+                      style: TextStyle(
                         fontSize: 20,
-                        fontWeight:
-                            FontWeight.bold,
-                        color:
-                            Color(
-                          0xFF26352C,
-                        ),
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF26352C),
                       ),
                     ),
 
                     IconButton(
                       onPressed: () {
-                        Navigator.pop(
-                            context);
+                        Navigator.pop(sheetContext);
                       },
-
-                      icon:
-                          const Icon(
-                        Icons.close,
-                      ),
+                      icon: const Icon(Icons.close),
                     ),
                   ],
                 ),
 
-                const SizedBox(
-                    height: 10),
-
-                // COMMENTS LIST
+                const SizedBox(height: 10),
 
                 Expanded(
-                  child:
-                      StreamBuilder<
-                          QuerySnapshot<
-                              Map<String,
-                                  dynamic>>>(
-                    stream:
-                        FirebaseFirestore
-                            .instance
-                            .collection(
-                                'journals')
-                            .doc(
-                              journalId,
-                            )
-                            .collection(
-                                'comments')
-                            .orderBy(
-                              'createdAt',
-                              descending:
-                                  false,
-                            )
-                            .snapshots(),
+                  child: StreamBuilder<
+                      QuerySnapshot<Map<String, dynamic>>>(
+                    stream: FirebaseFirestore.instance
+                        .collection('journals')
+                        .doc(journalId)
+                        .collection('comments')
+                        .orderBy(
+                          'createdAt',
+                          descending: false,
+                        )
+                        .snapshots(),
 
-                    builder:
-                        (context,
-                            snapshot) {
-                      if (snapshot
-                              .connectionState ==
-                          ConnectionState
-                              .waiting) {
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState ==
+                          ConnectionState.waiting) {
                         return const Center(
-                          child:
-                              CircularProgressIndicator(
-                            color:
-                                Color(
-                              0xFF176B3A,
-                            ),
+                          child: CircularProgressIndicator(
+                            color: Color(0xFF176B3A),
                           ),
                         );
                       }
@@ -528,103 +475,74 @@ class HomePage extends StatelessWidget {
                       if (snapshot.hasError) {
                         return Center(
                           child: Text(
-                            'Error: ${snapshot.error}',
-                          ),
-                        );
-                      }
-
-                      if (!snapshot.hasData ||
-                          snapshot.data!
-                              .docs
-                              .isEmpty) {
-                        return const Center(
-                          child: Text(
-                            'No comments yet',
-                            style:
-                                TextStyle(
-                              color:
-                                  Colors.grey,
+                            'Unable to load comments.',
+                            style: const TextStyle(
+                              color: Colors.grey,
                             ),
                           ),
                         );
                       }
 
                       final comments =
-                          snapshot.data!
-                              .docs;
+                          snapshot.data?.docs ?? [];
+
+                      if (comments.isEmpty) {
+                        return const Center(
+                          child: Text(
+                            'No comments yet',
+                            style: TextStyle(
+                              color: Colors.grey,
+                            ),
+                          ),
+                        );
+                      }
 
                       return ListView.builder(
-                        itemCount:
-                            comments.length,
+                        itemCount: comments.length,
 
-                        itemBuilder:
-                            (context,
-                                index) {
+                        itemBuilder: (context, index) {
                           final comment =
-                              comments[index]
-                                  .data();
+                              comments[index].data();
 
                           final name =
-                              comment[
-                                      'userName'] ??
+                              comment['userName']?.toString() ??
                                   'User';
 
                           final text =
-                              comment[
-                                      'text'] ??
-                                  '';
+                              comment['text']?.toString() ?? '';
 
                           return Container(
                             margin:
-                                const EdgeInsets
-                                    .only(
-                              bottom: 10,
-                            ),
+                                const EdgeInsets.only(bottom: 10),
 
                             padding:
-                                const EdgeInsets
-                                    .all(
-                              12,
-                            ),
+                                const EdgeInsets.all(12),
 
-                            decoration:
-                                BoxDecoration(
+                            decoration: BoxDecoration(
                               color:
-                                  const Color(
-                                0xFFF5F8F4,
-                              ),
+                                  const Color(0xFFF5F8F4),
 
                               borderRadius:
-                                  BorderRadius
-                                      .circular(
-                                15,
-                              ),
+                                  BorderRadius.circular(15),
                             ),
 
                             child: Column(
                               crossAxisAlignment:
-                                  CrossAxisAlignment
-                                      .start,
+                                  CrossAxisAlignment.start,
 
                               children: [
                                 Text(
                                   name,
-
                                   style:
                                       const TextStyle(
                                     fontWeight:
-                                        FontWeight
-                                            .bold,
-
+                                        FontWeight.bold,
                                     color:
-                                        Color(
-                                      0xFF176B3A,
-                                    ),
+                                        Color(0xFF176B3A),
                                   ),
                                 ),
 
-                                const SizedBox(
-                                    height: 4),
+                                const SizedBox(height: 4),
 
                                 Text(text),
                               ],
@@ -636,37 +554,25 @@ class HomePage extends StatelessWidget {
                   ),
                 ),
 
-                const SizedBox(
-                    height: 10),
-
-                // COMMENT INPUT
+                const SizedBox(height: 10),
 
                 Row(
                   children: [
                     Expanded(
                       child: TextField(
-                        controller:
-                            controller,
+                        controller: controller,
 
-                        decoration:
-                            InputDecoration(
-                          hintText:
-                              'Write a comment...',
+                        decoration: InputDecoration(
+                          hintText: 'Write a comment...',
 
                           filled: true,
 
                           fillColor:
-                              const Color(
-                            0xFFF5F8F4,
-                          ),
+                              const Color(0xFFF5F8F4),
 
-                          border:
-                              OutlineInputBorder(
+                          border: OutlineInputBorder(
                             borderRadius:
-                                BorderRadius
-                                    .circular(
-                              15,
-                            ),
+                                BorderRadius.circular(15),
 
                             borderSide:
                                 BorderSide.none,
@@ -675,98 +581,72 @@ class HomePage extends StatelessWidget {
                       ),
                     ),
 
-                    const SizedBox(
-                        width: 8),
+                    const SizedBox(width: 8),
 
                     Container(
-                      decoration:
-                          BoxDecoration(
+                      decoration: BoxDecoration(
                         color:
-                            const Color(
-                          0xFF176B3A,
-                        ),
+                            const Color(0xFF176B3A),
 
                         borderRadius:
-                            BorderRadius
-                                .circular(
-                          14,
-                        ),
+                            BorderRadius.circular(14),
                       ),
 
                       child: IconButton(
-                        onPressed:
-                            () async {
+                        onPressed: () async {
                           final text =
-                              controller
-                                  .text
-                                  .trim();
+                              controller.text.trim();
 
-                          if (text.isEmpty) {
-                            return;
-                          }
+                          if (text.isEmpty) return;
 
                           final user =
-                              FirebaseAuth
-                                  .instance
-                                  .currentUser;
+                              FirebaseAuth.instance.currentUser;
 
-                          if (user == null) {
-                            return;
-                          }
+                          if (user == null) return;
 
-                          String name =
-                              'User';
+                          String name = 'User';
 
                           try {
                             final userDoc =
                                 await FirebaseFirestore
                                     .instance
-                                    .collection(
-                                        'users')
-                                    .doc(
-                                      user.uid,
-                                    )
+                                    .collection('users')
+                                    .doc(user.uid)
                                     .get();
 
+                            final data =
+                                userDoc.data();
+
                             name =
-                                userDoc
-                                        .data()?[
-                                    'name'] ??
+                                data?['name']?.toString() ??
                                     'User';
                           } catch (_) {}
 
-                          await FirebaseFirestore
-                              .instance
-                              .collection(
-                                  'journals')
-                              .doc(
-                                journalId,
-                              )
-                              .collection(
-                                  'comments')
-                              .add({
-                            'userId':
-                                user.uid,
+                          try {
+                            await FirebaseFirestore
+                                .instance
+                                .collection('journals')
+                                .doc(journalId)
+                                .collection('comments')
+                                .add({
+                              'userId': user.uid,
+                              'userName': name,
+                              'text': text,
+                              'createdAt':
+                                  FieldValue.serverTimestamp(),
+                            });
 
-                            'userName':
-                                name,
-
-                            'text':
-                                text,
-
-                            'createdAt':
-                                FieldValue
-                                    .serverTimestamp(),
-                          });
-
-                          controller.clear();
+                            controller.clear();
+                          } catch (e) {
+                            debugPrint(
+                              'Comment error: $e',
+                            );
+                          }
                         },
 
-                        icon:
-                            const Icon(
+                        icon: const Icon(
                           Icons.send,
-                          color:
-                              Colors.white,
+                          color: Colors.white,
                           size: 20,
                         ),
                       ),
@@ -784,7 +664,7 @@ class HomePage extends StatelessWidget {
   }
 
   // =====================================================
-  // OPEN JOURNAL DETAIL
+  // JOURNAL DETAIL
   // =====================================================
 
   void openJournalDetail(
@@ -795,11 +675,11 @@ class HomePage extends StatelessWidget {
     required String description,
     required String date,
   }) {
-    Navigator.push(
-      context,
+    if (journalId.isEmpty) return;
+
+    Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (context) =>
-            JournalDetailPage(
+        builder: (_) => JournalDetailPage(
           journalId: journalId,
           name: name,
           title: title,
@@ -816,453 +696,692 @@ class HomePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor:
-          const Color(0xFFF5F8F4),
+    return SafeArea(
+      child: FutureBuilder<String>(
+        future: getUserName(),
 
-      body: SafeArea(
-        child: Column(
-          children: [
-            // =================================================
-            // GREEN HEADER
-            // =================================================
+        builder: (context, userSnapshot) {
+          final userName =
+              userSnapshot.data ?? 'User';
 
-            ClipPath(
-              clipper:
-                  HomeHeaderClipper(),
+          return Column(
+            children: [
+              // =================================================
+              // HEADER
+              // =================================================
 
-              child: Container(
-                width:
-                    double.infinity,
+              ClipPath(
+                clipper: HomeHeaderClipper(),
 
-                padding:
-                    const EdgeInsets
-                        .fromLTRB(
-                  22,
-                  20,
-                  22,
-                  60,
-                ),
+                child: Container(
+                  width: double.infinity,
 
-                color:
-                    const Color(
-                  0xFF176B3A,
-                ),
+                  padding: const EdgeInsets.fromLTRB(
+                    22,
+                    20,
+                    22,
+                    60,
+                  ),
 
-                child: Column(
-                  crossAxisAlignment:
-                      CrossAxisAlignment
-                          .start,
+                  color:
+                      const Color(0xFF176B3A),
 
-                  children: [
-                    Row(
-                      mainAxisAlignment:
-                          MainAxisAlignment
-                              .spaceBetween,
+                  child: Column(
+                    crossAxisAlignment:
+                        CrossAxisAlignment.start,
 
-                      children: [
-                        Column(
-                          crossAxisAlignment:
-                              CrossAxisAlignment
-                                  .start,
+                    children: [
+                      Row(
+                        mainAxisAlignment:
+                            MainAxisAlignment.spaceBetween,
 
-                          children: [
-                            const Text(
-                              'My Journal',
+                        children: [
+                          Column(
+                            crossAxisAlignment:
+                                CrossAxisAlignment.start,
 
-                              style:
-                                  TextStyle(
-                                color:
-                                    Color(
-                                  0xFFB9D9C4,
+                            children: [
+                              const Text(
+                                'My Journal',
+                                style: TextStyle(
+                                  color:
+                                      Color(0xFFB9D9C4),
+                                  fontSize: 13,
+                                  fontWeight:
+                                      FontWeight.w500,
                                 ),
-                                fontSize:
-                                    13,
-                                fontWeight:
-                                    FontWeight
-                                        .w500,
                               ),
-                            ),
 
-                            const SizedBox(
-                                height: 5),
+                              const SizedBox(height: 5),
 
-                            Text(
-                              'Hello, $userName',
+                              Text(
+                                userName == 'User'
+                                    ? 'Hello'
+                                    : 'Hello, $userName',
 
-                              style:
-                                  const TextStyle(
-                                color:
-                                    Colors.white,
-                                fontSize:
-                                    25,
-                                fontWeight:
-                                    FontWeight
-                                        .bold,
+                                style:
+                                    const TextStyle(
+                                  color:
+                                      Colors.white,
+                                  fontSize: 25,
+                                  fontWeight:
+                                      FontWeight.bold,
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
-
-                        Container(
-                          height: 48,
-                          width: 48,
-
-                          decoration:
-                              BoxDecoration(
-                            color: Colors
-                                .white
-                                .withOpacity(
-                              0.15,
-                            ),
-
-                            shape:
-                                BoxShape
-                                    .circle,
+                            ],
                           ),
 
-                          child:
-                              const Icon(
-                            Icons
-                                .person_outline,
-                            color:
-                                Colors.white,
-                            size: 27,
+                          // =================================================
+                          // PROFILE BUTTON
+                          // =================================================
+
+                          Material(
+                            color: Colors.transparent,
+
+                            child: InkWell(
+                              onTap: onProfileTap,
+
+                              borderRadius:
+                                  BorderRadius.circular(50),
+
+                              child: Container(
+                                height: 48,
+                                width: 48,
+
+                                decoration:
+                                    BoxDecoration(
+                                  color: Colors.white
+                                      .withOpacity(0.15),
+
+                                  shape:
+                                      BoxShape.circle,
+                                ),
+
+                                child: const Icon(
+                                  Icons.person_outline,
+                                  color:
+                                      Colors.white,
+                                  size: 27,
+                                ),
+                              ),
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
 
-                    const SizedBox(
-                        height: 22),
+                      const SizedBox(height: 22),
 
-                    // CREATE NEW JOURNAL
+                      // =================================================
+                      // CREATE JOURNAL
+                      // =================================================
 
-                    GestureDetector(
-                      onTap:
-                          onAddJournal,
+                      Material(
+                        color: Colors.transparent,
 
-                      child:
-                          Container(
-                        width:
-                            double.infinity,
-
-                        padding:
-                            const EdgeInsets
-                                .all(
-                          16,
-                        ),
-
-                        decoration:
-                            BoxDecoration(
-                          color:
-                              Colors.white,
+                        child: InkWell(
+                          onTap: onAddJournal,
 
                           borderRadius:
-                              BorderRadius
-                                  .circular(
-                            18,
+                              BorderRadius.circular(18),
+
+                          child: Container(
+                            width: double.infinity,
+
+                            padding:
+                                const EdgeInsets.all(16),
+
+                            decoration:
+                                BoxDecoration(
+                              color:
+                                  Colors.white,
+
+                              borderRadius:
+                                  BorderRadius.circular(
+                                18,
+                              ),
+                            ),
+
+                            child: Row(
+                              children: [
+                                Container(
+                                  height: 43,
+                                  width: 43,
+
+                                  decoration:
+                                      BoxDecoration(
+                                    color:
+                                        const Color(
+                                      0xFFE7F2E7,
+                                    ),
+
+                                    borderRadius:
+                                        BorderRadius
+                                            .circular(
+                                      13,
+                                    ),
+                                  ),
+
+                                  child:
+                                      const Icon(
+                                    Icons.add,
+                                    color:
+                                        Color(
+                                      0xFF176B3A,
+                                    ),
+                                  ),
+                                ),
+
+                                const SizedBox(width: 12),
+
+                                const Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment
+                                            .start,
+
+                                    children: [
+                                      Text(
+                                        'Create New Journal',
+                                        style:
+                                            TextStyle(
+                                          fontSize:
+                                              15,
+                                          fontWeight:
+                                              FontWeight
+                                                  .bold,
+                                          color:
+                                              Color(
+                                            0xFF26352C,
+                                          ),
+                                        ),
+                                      ),
+
+                                      SizedBox(height: 3),
+
+                                      Text(
+                                        'Write about your day',
+                                        style:
+                                            TextStyle(
+                                          fontSize:
+                                              11,
+                                          color:
+                                              Color(
+                                            0xFF7A847D,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+
+                                const Icon(
+                                  Icons.chevron_right,
+                                  size: 18,
+                                  color:
+                                      Color(
+                                    0xFF176B3A,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              // =================================================
+              // CONTENT
+              // =================================================
+
+              Expanded(
+                child: StreamBuilder<
+                    QuerySnapshot<Map<String, dynamic>>>(
+                  stream: getAllJournals(),
+
+                  builder: (context, snapshot) {
+                    // Do NOT block navigation if Firestore
+                    // is loading or has an error.
+
+                    if (snapshot.connectionState ==
+                        ConnectionState.waiting) {
+                      return const Center(
+                        child: CircularProgressIndicator(
+                          color: Color(0xFF176B3A),
+                        ),
+                      );
+                    }
+
+                    if (snapshot.hasError) {
+                      return ListView(
+                        padding:
+                            const EdgeInsets.fromLTRB(
+                          20,
+                          18,
+                          20,
+                          20,
+                        ),
+
+                        children: [
+                          const Text(
+                            'Latest Journals',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight:
+                                  FontWeight.bold,
+                              color:
+                                  Color(0xFF26352C),
+                            ),
+                          ),
+
+                          const SizedBox(height: 15),
+
+                          _emptyState(
+                            context,
+                            message:
+                                'No journals available right now.',
+                          ),
+                        ],
+                      );
+                    }
+
+                    final journals =
+                        snapshot.data?.docs ?? [];
+
+                    final latestJournals =
+                        journals.take(5).toList();
+
+                    return ListView(
+                      padding:
+                          const EdgeInsets.fromLTRB(
+                        20,
+                        12,
+                        20,
+                        20,
+                      ),
+
+                      children: [
+                        // =================================================
+                        // COLLABORATORS
+                        // =================================================
+
+                        const Text(
+                          'Collaborators',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight:
+                                FontWeight.bold,
+                            color:
+                                Color(0xFF26352C),
                           ),
                         ),
 
-                        child: Row(
-                          children: [
-                            Container(
-                              height: 43,
-                              width: 43,
+                        const SizedBox(height: 8),
 
-                              decoration:
-                                  BoxDecoration(
-                                color:
-                                    const Color(
-                                  0xFFE7F2E7,
-                                ),
-
-                                borderRadius:
-                                    BorderRadius
-                                        .circular(
-                                  13,
-                                ),
-                              ),
-
-                              child:
-                                  const Icon(
-                                Icons.add,
-                                color:
-                                    Color(
-                                  0xFF176B3A,
-                                ),
-                              ),
-                            ),
-
-                            const SizedBox(
-                                width: 12),
-
-                            const Expanded(
-                              child:
-                                  Column(
-                                crossAxisAlignment:
-                                    CrossAxisAlignment
-                                        .start,
-
-                                children: [
-                                  Text(
-                                    'Create New Journal',
-
-                                    style:
-                                        TextStyle(
-                                      fontSize:
-                                          15,
-                                      fontWeight:
-                                          FontWeight
-                                              .bold,
-                                      color:
-                                          Color(
-                                        0xFF26352C,
-                                      ),
-                                    ),
-                                  ),
-
-                                  SizedBox(
-                                      height: 3),
-
-                                  Text(
-                                    'Write about your day',
-
-                                    style:
-                                        TextStyle(
-                                      fontSize:
-                                          11,
-                                      color:
-                                          Color(
-                                        0xFF7A847D,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-
-                            const Icon(
-                              Icons
-                                  .arrow_forward_ios,
-
-                              size: 16,
-
-                              color:
-                                  Color(
-                                0xFF176B3A,
-                              ),
-                            ),
-                          ],
+                        _collaborationSection(
+                          context,
+                          journals,
                         ),
+
+                        const SizedBox(height: 18),
+
+                        // =================================================
+                        // LATEST JOURNALS
+                        // =================================================
+
+                        const Text(
+                          'Latest Journals',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight:
+                                FontWeight.bold,
+                            color:
+                                Color(0xFF26352C),
+                          ),
+                        ),
+
+                        const SizedBox(height: 8),
+
+                        if (latestJournals.isEmpty)
+                          _emptyState(context)
+                        else
+                          ...latestJournals.map(
+                            (document) {
+                              final journal =
+                                  document.data();
+
+                              final journalId =
+                                  document.id;
+
+                              final title =
+                                  journal['title']
+                                          ?.toString() ??
+                                      '';
+
+                              final description =
+                                  journal['description']
+                                          ?.toString() ??
+                                      '';
+
+                              final userId =
+                                  journal['userId']
+                                          ?.toString() ??
+                                      '';
+
+                              String date = '';
+
+                              final rawDate =
+                                  journal['date'];
+
+                              if (rawDate is Timestamp) {
+                                final dateTime =
+                                    rawDate.toDate();
+
+                                date =
+                                    '${dateTime.day}/${dateTime.month}/${dateTime.year}';
+                              }
+
+                              return FutureBuilder<String>(
+                                future:
+                                    getJournalUserName(
+                                  userId,
+                                ),
+
+                                builder:
+                                    (context,
+                                        userSnapshot) {
+                                  final name =
+                                      userSnapshot.data ??
+                                          'Loading...';
+
+                                  return _journalCard(
+                                    context: context,
+                                    journalId:
+                                        journalId,
+                                    name: name,
+                                    title: title,
+                                    description:
+                                        description,
+                                    date: date,
+                                  );
+                                },
+                              );
+                            },
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  // =====================================================
+  // COLLABORATION SECTION
+  // =====================================================
+
+  Widget _collaborationSection(
+    BuildContext context,
+    List<QueryDocumentSnapshot<Map<String, dynamic>>> journals,
+  ) {
+    final user =
+        FirebaseAuth.instance.currentUser;
+
+    if (user == null) {
+      return _collaboratorCard(
+        context,
+        journalId: '',
+        title: '',
+        ownerId: '',
+        ownerName: '',
+        collaborators: const [],
+      );
+    }
+
+    final currentUserId = user.uid;
+
+    for (final document in journals) {
+      final data = document.data();
+
+      final ownerId =
+          data['userId']?.toString() ?? '';
+
+      final title =
+          data['title']?.toString() ?? '';
+
+      final rawCollaborators =
+          data['collaborators'];
+
+      if (rawCollaborators is! List) {
+        continue;
+      }
+
+      final collaborators = rawCollaborators
+          .map((item) => item.toString().trim())
+          .where((id) => id.isNotEmpty)
+          .toSet()
+          .toList();
+
+      final isOwner =
+          ownerId == currentUserId;
+
+      final isCollaborator =
+          collaborators.contains(currentUserId);
+
+      if (!isOwner && !isCollaborator) {
+        continue;
+      }
+
+      if (collaborators.isEmpty) {
+        continue;
+      }
+
+      return FutureBuilder<String>(
+        future: getJournalUserName(ownerId),
+
+        builder: (context, snapshot) {
+          return _collaboratorCard(
+            context,
+
+            journalId: document.id,
+
+            title: title.isEmpty
+                ? 'Untitled Journal'
+                : title,
+
+            ownerId: ownerId,
+
+            ownerName:
+                snapshot.data ?? 'Unknown User',
+
+            collaborators: collaborators,
+          );
+        },
+      );
+    }
+
+    return _collaboratorCard(
+      context,
+      journalId: '',
+      title: '',
+      ownerId: '',
+      ownerName: '',
+      collaborators: const [],
+    );
+  }
+
+  // =====================================================
+  // COLLABORATOR CARD
+  // =====================================================
+
+  Widget _collaboratorCard(
+    BuildContext context, {
+    required String journalId,
+    required String title,
+    required String ownerId,
+    required String ownerName,
+    required List<String> collaborators,
+  }) {
+    final count = collaborators.length;
+
+    final clickable =
+        journalId.isNotEmpty && count > 0;
+
+    return Material(
+      color: Colors.transparent,
+
+      child: InkWell(
+        onTap: clickable
+            ? () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        CollaborationDetailsPage(
+                      journalId: journalId,
+                      title: title,
+                      ownerId: ownerId,
+                      ownerName: ownerName,
+                      collaborators: collaborators,
+                    ),
+                  ),
+                );
+              }
+            : null,
+
+        borderRadius:
+            BorderRadius.circular(17),
+
+        child: Container(
+          width: double.infinity,
+
+          margin:
+              const EdgeInsets.only(bottom: 5),
+
+          padding:
+              const EdgeInsets.symmetric(
+            horizontal: 15,
+            vertical: 12,
+          ),
+
+          decoration: BoxDecoration(
+            color: Colors.white,
+
+            borderRadius:
+                BorderRadius.circular(17),
+
+            border: Border.all(
+              color:
+                  const Color(0xFFE2EAE3),
+            ),
+          ),
+
+          child: Row(
+            children: [
+              Container(
+                height: 43,
+                width: 43,
+
+                decoration:
+                    BoxDecoration(
+                  color:
+                      const Color(0xFFE5F1E6),
+
+                  borderRadius:
+                      BorderRadius.circular(12),
+                ),
+
+                child: const Icon(
+                  Icons.people_outline,
+                  color:
+                      Color(0xFF176B3A),
+                  size: 23,
+                ),
+              ),
+
+              const SizedBox(width: 11),
+
+              Expanded(
+                child: Column(
+                  crossAxisAlignment:
+                      CrossAxisAlignment.start,
+
+                  children: [
+                    const Text(
+                      'Collaborators',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight:
+                            FontWeight.bold,
+                        color:
+                            Color(0xFF26352C),
+                      ),
+                    ),
+
+                    const SizedBox(height: 3),
+
+                    Text(
+                      count == 0
+                          ? 'No collaborators yet'
+                          : count == 1
+                              ? '1 collaborator'
+                              : '$count collaborators',
+
+                      style: const TextStyle(
+                        fontSize: 10,
+                        color:
+                            Color(0xFF7A857D),
                       ),
                     ),
                   ],
                 ),
               ),
-            ),
 
-            // =================================================
-            // JOURNALS TITLE
-            // =================================================
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
 
-            const Padding(
-              padding:
-                  EdgeInsets.fromLTRB(
-                20,
-                12,
-                20,
-                8,
-              ),
+                decoration:
+                    BoxDecoration(
+                  color:
+                      const Color(0xFFE5F1E6),
 
-              child: Align(
-                alignment:
-                    Alignment.centerLeft,
+                  borderRadius:
+                      BorderRadius.circular(10),
+                ),
 
                 child: Text(
-                  'Latest Journals',
+                  '$count',
 
-                  style:
-                      TextStyle(
-                    fontSize: 20,
+                  style: const TextStyle(
+                    fontSize: 16,
                     fontWeight:
                         FontWeight.bold,
                     color:
-                        Color(
-                      0xFF26352C,
-                    ),
+                        Color(0xFF176B3A),
                   ),
                 ),
               ),
-            ),
 
-            // =================================================
-            // JOURNAL LIST
-            // =================================================
+              const SizedBox(width: 7),
 
-            Expanded(
-              child:
-                  StreamBuilder<
-                      QuerySnapshot<
-                          Map<String,
-                              dynamic>>>(
-                stream:
-                    getAllJournals(),
-
-                builder:
-                    (context,
-                        snapshot) {
-                  // =================================================
-                  // LOADING
-                  // =================================================
-
-                  if (snapshot
-                          .connectionState ==
-                      ConnectionState
-                          .waiting) {
-                    return const JournalShimmerList();
-                  }
-
-                  // =================================================
-                  // ERROR
-                  // =================================================
-
-                  if (snapshot.hasError) {
-                    return Center(
-                      child:
-                          Padding(
-                        padding:
-                            const EdgeInsets
-                                .all(
-                          20,
-                        ),
-
-                        child: Text(
-                          'Error: ${snapshot.error}',
-                          textAlign:
-                              TextAlign
-                                  .center,
-                        ),
-                      ),
-                    );
-                  }
-
-                  // =================================================
-                  // EMPTY
-                  // =================================================
-
-                  if (!snapshot.hasData ||
-                      snapshot.data!
-                          .docs
-                          .isEmpty) {
-                    return _emptyState();
-                  }
-
-                  // =================================================
-                  // ALL JOURNALS
-                  // =================================================
-
-                  final journals =
-                      snapshot.data!
-                          .docs;
-
-                  return ListView.builder(
-                    padding:
-                        const EdgeInsets
-                            .fromLTRB(
-                      20,
-                      5,
-                      20,
-                      90,
-                    ),
-
-                    itemCount:
-                        journals.length,
-
-                    itemBuilder:
-                        (context,
-                            index) {
-                      final document =
-                          journals[index];
-
-                      final journal =
-                          document.data();
-
-                      final journalId =
-                          document.id;
-
-                      final title =
-                          journal['title']
-                                  ?.toString() ??
-                              '';
-
-                      final description =
-                          journal[
-                                      'description']
-                                  ?.toString() ??
-                              '';
-
-                      final userId =
-                          journal['userId']
-                                  ?.toString() ??
-                              '';
-
-                      String date = '';
-
-                      if (journal['date']
-                          is Timestamp) {
-                        final dateTime =
-                            (journal['date']
-                                    as Timestamp)
-                                .toDate();
-
-                        date =
-                            '${dateTime.day}/${dateTime.month}/${dateTime.year}';
-                      }
-
-                      return FutureBuilder<
-                          String>(
-                        future:
-                            getJournalUserName(
-                          userId,
-                        ),
-
-                        builder:
-                            (context,
-                                userSnapshot) {
-                          final name =
-                              userSnapshot
-                                      .data ??
-                                  'Loading...';
-
-                          return _journalCard(
-                            context:
-                                context,
-
-                            journalId:
-                                journalId,
-
-                            name:
-                                name,
-
-                            title:
-                                title,
-
-                            description:
-                                description,
-
-                            date:
-                                date,
-                          );
-                        },
-                      );
-                    },
-                  );
-                },
+              Icon(
+                Icons.chevron_right,
+                color: clickable
+                    ? const Color(0xFF176B3A)
+                    : Colors.grey,
+                size: 20,
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1280,336 +1399,327 @@ class HomePage extends StatelessWidget {
     required String description,
     required String date,
   }) {
-    // ===================================================
-    // FIRST LINE ONLY
-    // ===================================================
-
-    String firstLine = description
-        .replaceAll('\n', ' ')
-        .trim();
+    String firstLine =
+        description.replaceAll('\n', ' ').trim();
 
     if (firstLine.isEmpty) {
       firstLine = 'No description';
     }
 
-    return GestureDetector(
-      onTap: () {
-        openJournalDetail(
-          context,
+    return Material(
+      color: Colors.transparent,
 
-          journalId:
-              journalId,
+      child: InkWell(
+        onTap: journalId.isEmpty
+            ? null
+            : () {
+                openJournalDetail(
+                  context,
+                  journalId: journalId,
+                  name: name,
+                  title: title,
+                  description: description,
+                  date: date,
+                );
+              },
 
-          name:
-              name,
+        borderRadius:
+            BorderRadius.circular(20),
 
-          title:
-              title,
+        child: Container(
+          margin:
+              const EdgeInsets.only(bottom: 15),
 
-          description:
-              description,
+          padding:
+              const EdgeInsets.all(17),
 
-          date:
-              date,
-        );
-      },
+          decoration: BoxDecoration(
+            color: Colors.white,
 
-      child: Container(
-        margin:
-            const EdgeInsets.only(
-          bottom: 15,
-        ),
+            borderRadius:
+                BorderRadius.circular(20),
 
-        padding:
-            const EdgeInsets.all(
-          17,
-        ),
+            border: Border.all(
+              color:
+                  const Color(0xFFE4EBE5),
+            ),
 
-        decoration:
-            BoxDecoration(
-          color:
-              Colors.white,
-
-          borderRadius:
-              BorderRadius.circular(
-            20,
+            boxShadow: [
+              BoxShadow(
+                color:
+                    Colors.black.withOpacity(0.035),
+                blurRadius: 10,
+                offset:
+                    const Offset(0, 4),
+              ),
+            ],
           ),
 
-          border:
-              Border.all(
-            color:
-                const Color(
-              0xFFE4EBE5,
-            ),
-          ),
+          child: Column(
+            crossAxisAlignment:
+                CrossAxisAlignment.start,
 
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black
-                  .withOpacity(
-                0.035,
-              ),
+            children: [
+              Row(
+                children: [
+                  Container(
+                    height: 38,
+                    width: 38,
 
-              blurRadius: 10,
+                    decoration:
+                        BoxDecoration(
+                      color:
+                          const Color(0xFFE7F2E7),
 
-              offset:
-                  const Offset(
-                0,
-                4,
-              ),
-            ),
-          ],
-        ),
-
-        child: Column(
-          crossAxisAlignment:
-              CrossAxisAlignment
-                  .start,
-
-          children: [
-            // =================================================
-            // USER + DATE
-            // =================================================
-
-            Row(
-              children: [
-                Container(
-                  height: 38,
-                  width: 38,
-
-                  decoration:
-                      BoxDecoration(
-                    color:
-                        const Color(
-                      0xFFE7F2E7,
+                      borderRadius:
+                          BorderRadius.circular(12),
                     ),
 
-                    borderRadius:
-                        BorderRadius
-                            .circular(
-                      12,
+                    child: const Icon(
+                      Icons.person_outline,
+                      color:
+                          Color(0xFF176B3A),
+                      size: 21,
                     ),
                   ),
 
-                  child:
-                      const Icon(
-                    Icons
-                        .person_outline,
+                  const SizedBox(width: 10),
 
-                    color:
-                        Color(
-                      0xFF176B3A,
+                  Expanded(
+                    child: Text(
+                      name,
+
+                      style:
+                          const TextStyle(
+                        fontWeight:
+                            FontWeight.bold,
+                        color:
+                            Color(0xFF26352C),
+                      ),
                     ),
-
-                    size: 21,
                   ),
-                ),
 
-                const SizedBox(
-                    width: 10),
-
-                Expanded(
-                  child: Text(
-                    name,
+                  Text(
+                    date,
 
                     style:
                         const TextStyle(
-                      fontWeight:
-                          FontWeight.bold,
-
+                      fontSize: 10,
                       color:
-                          Color(
-                        0xFF26352C,
-                      ),
+                          Color(0xFF7A847D),
                     ),
                   ),
+                ],
+              ),
+
+              const SizedBox(height: 14),
+
+              Text(
+                title,
+
+                maxLines: 1,
+
+                overflow:
+                    TextOverflow.ellipsis,
+
+                style:
+                    const TextStyle(
+                  fontSize: 18,
+                  fontWeight:
+                      FontWeight.bold,
+                  color:
+                      Color(0xFF26352C),
                 ),
+              ),
 
-                Text(
-                  date,
+              const SizedBox(height: 7),
 
-                  style:
-                      const TextStyle(
-                    fontSize: 10,
+              Text(
+                firstLine,
 
-                    color:
-                        Color(
-                      0xFF7A847D,
-                    ),
-                  ),
+                maxLines: 1,
+
+                overflow:
+                    TextOverflow.ellipsis,
+
+                style:
+                    const TextStyle(
+                  fontSize: 13,
+                  height: 1.5,
+                  color:
+                      Color(0xFF6F7972),
                 ),
-              ],
-            ),
+              ),
 
-            const SizedBox(
-                height: 14),
+              const SizedBox(height: 15),
 
-            // =================================================
-            // TITLE
-            // =================================================
-
-            Text(
-              title,
-
-              maxLines: 1,
-
-              overflow:
-                  TextOverflow
-                      .ellipsis,
-
-              style:
-                  const TextStyle(
-                fontSize: 18,
-
-                fontWeight:
-                    FontWeight.bold,
-
+              const Divider(
+                height: 1,
                 color:
-                    Color(
-                  0xFF26352C,
-                ),
+                    Color(0xFFE8ECE8),
               ),
-            ),
 
-            const SizedBox(
-                height: 7),
+              const SizedBox(height: 7),
 
-            // =================================================
-            // DESCRIPTION - ONLY ONE LINE
-            // =================================================
+              Row(
+                children: [
+                  // =================================================
+                  // LIKE
+                  // =================================================
 
-            Text(
-              firstLine,
+                  StreamBuilder<
+                      QuerySnapshot<
+                          Map<String, dynamic>>>(
+                    stream:
+                        getLikes(journalId),
 
-              maxLines: 1,
+                    builder:
+                        (context, snapshot) {
+                      final count =
+                          snapshot.data?.docs.length ??
+                              0;
 
-              overflow:
-                  TextOverflow
-                      .ellipsis,
+                      return FutureBuilder<bool>(
+                        future:
+                            isLiked(journalId),
 
-              style:
-                  const TextStyle(
-                fontSize: 13,
+                        builder:
+                            (context,
+                                likedSnapshot) {
+                          final liked =
+                              likedSnapshot.data ??
+                                  false;
 
-                height: 1.5,
+                          return Material(
+                            color:
+                                Colors.transparent,
 
-                color:
-                    Color(
-                  0xFF6F7972,
-                ),
-              ),
-            ),
+                            child: InkWell(
+                              onTap: () {
+                                toggleLike(
+                                  journalId,
+                                );
+                              },
 
-            const SizedBox(
-                height: 15),
+                              borderRadius:
+                                  BorderRadius
+                                      .circular(
+                                10,
+                              ),
 
-            const Divider(
-              height: 1,
+                              child: Padding(
+                                padding:
+                                    const EdgeInsets
+                                        .all(7),
 
-              color:
-                  Color(
-                0xFFE8ECE8,
-              ),
-            ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      liked
+                                          ? Icons.favorite
+                                          : Icons
+                                              .favorite_border,
 
-            const SizedBox(
-                height: 7),
+                                      size: 20,
 
-            // =================================================
-            // LIKE + COMMENT + ARROW
-            // =================================================
+                                      color: liked
+                                          ? Colors.redAccent
+                                          : const Color(
+                                              0xFF7A857D,
+                                            ),
+                                    ),
 
-            Row(
-              children: [
-                // LIKE
-                StreamBuilder<
-                    QuerySnapshot<
-                        Map<String,
-                            dynamic>>>(
-                  stream:
-                      getLikes(
-                    journalId,
+                                    const SizedBox(
+                                        width: 5),
+
+                                    Text(
+                                      '$count Likes',
+
+                                      style:
+                                          const TextStyle(
+                                        fontSize: 11,
+                                        color:
+                                            Color(
+                                          0xFF7A857D,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      );
+                    },
                   ),
 
-                  builder:
-                      (context,
-                          snapshot) {
-                    final count =
-                        snapshot
-                                .data
-                                ?.docs
-                                .length ??
-                            0;
+                  const SizedBox(width: 10),
 
-                    return FutureBuilder<
-                        bool>(
-                      future:
-                          isLiked(
-                        journalId,
-                      ),
+                  // =================================================
+                  // COMMENTS
+                  // =================================================
 
-                      builder:
-                          (context,
-                              likedSnapshot) {
-                        final liked =
-                            likedSnapshot
-                                    .data ??
-                                false;
+                  StreamBuilder<
+                      QuerySnapshot<
+                          Map<String, dynamic>>>(
+                    stream:
+                        FirebaseFirestore.instance
+                            .collection('journals')
+                            .doc(journalId)
+                            .collection('comments')
+                            .snapshots(),
 
-                        return InkWell(
+                    builder:
+                        (context, snapshot) {
+                      final count =
+                          snapshot.data?.docs.length ??
+                              0;
+
+                      return Material(
+                        color:
+                            Colors.transparent,
+
+                        child: InkWell(
                           onTap: () {
-                            toggleLike(
+                            showComments(
+                              context,
                               journalId,
                             );
                           },
 
                           borderRadius:
-                              BorderRadius
-                                  .circular(
+                              BorderRadius.circular(
                             10,
                           ),
 
-                          child:
-                              Padding(
+                          child: Padding(
                             padding:
-                                const EdgeInsets
-                                    .all(
+                                const EdgeInsets.all(
                               7,
                             ),
 
-                            child:
-                                Row(
+                            child: Row(
                               children: [
-                                Icon(
-                                  liked
-                                      ? Icons
-                                          .favorite
-                                      : Icons
-                                          .favorite_border,
-
-                                  size:
-                                      20,
-
+                                const Icon(
+                                  Icons
+                                      .chat_bubble_outline,
+                                  size: 19,
                                   color:
-                                      liked
-                                          ? Colors
-                                              .redAccent
-                                          : const Color(
-                                              0xFF7A857D,
-                                            ),
+                                      Color(
+                                    0xFF7A857D,
+                                  ),
                                 ),
 
                                 const SizedBox(
                                     width: 5),
 
                                 Text(
-                                  '$count Likes',
+                                  '$count Comments',
 
                                   style:
                                       const TextStyle(
-                                    fontSize:
-                                        11,
-
+                                    fontSize: 11,
                                     color:
                                         Color(
                                       0xFF7A857D,
@@ -1619,123 +1729,23 @@ class HomePage extends StatelessWidget {
                               ],
                             ),
                           ),
-                        );
-                      },
-                    );
-                  },
-                ),
-
-                const SizedBox(
-                    width: 10),
-
-                // COMMENTS
-                StreamBuilder<
-                    QuerySnapshot<
-                        Map<String,
-                            dynamic>>>(
-                  stream:
-                      FirebaseFirestore
-                          .instance
-                          .collection(
-                              'journals')
-                          .doc(
-                            journalId,
-                          )
-                          .collection(
-                              'comments')
-                          .snapshots(),
-
-                  builder:
-                      (context,
-                          snapshot) {
-                    final count =
-                        snapshot
-                                .data
-                                ?.docs
-                                .length ??
-                            0;
-
-                    return InkWell(
-                      onTap: () {
-                        showComments(
-                          context,
-                          journalId,
-                        );
-                      },
-
-                      borderRadius:
-                          BorderRadius
-                              .circular(
-                        10,
-                      ),
-
-                      child:
-                          Padding(
-                        padding:
-                            const EdgeInsets
-                                .all(
-                          7,
                         ),
-
-                        child:
-                            Row(
-                          children: [
-                            const Icon(
-                              Icons
-                                  .chat_bubble_outline,
-
-                              size: 19,
-
-                              color:
-                                  Color(
-                                0xFF7A857D,
-                              ),
-                            ),
-
-                            const SizedBox(
-                                width: 5),
-
-                            Text(
-                              '$count Comments',
-
-                              style:
-                                  const TextStyle(
-                                fontSize:
-                                    11,
-
-                                color:
-                                    Color(
-                                  0xFF7A857D,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
-
-                const Spacer(),
-
-                // =================================================
-                // OPEN DETAIL ARROW
-                // =================================================
-
-                const Icon(
-                  Icons
-                      .arrow_forward_ios,
-
-                  size: 15,
-
-                  color:
-                      Color(
-                    0xFF176B3A,
+                      );
+                    },
                   ),
-                ),
-              ],
-            ),
-          ],
+
+                  const Spacer(),
+
+                  const Icon(
+                    Icons.chevron_right,
+                    size: 18,
+                    color:
+                        Color(0xFF176B3A),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1745,18 +1755,19 @@ class HomePage extends StatelessWidget {
   // EMPTY STATE
   // =====================================================
 
-  Widget _emptyState() {
+  Widget _emptyState(
+    BuildContext context, {
+    String message =
+        'Create your first journal entry.',
+  }) {
     return Center(
       child: Padding(
         padding:
-            const EdgeInsets.all(
-          30,
-        ),
+            const EdgeInsets.all(30),
 
         child: Column(
           mainAxisAlignment:
-              MainAxisAlignment
-                  .center,
+              MainAxisAlignment.center,
 
           children: [
             Container(
@@ -1766,30 +1777,20 @@ class HomePage extends StatelessWidget {
               decoration:
                   const BoxDecoration(
                 color:
-                    Color(
-                  0xFFE7F2E7,
-                ),
-
+                    Color(0xFFE7F2E7),
                 shape:
                     BoxShape.circle,
               ),
 
-              child:
-                  const Icon(
-                Icons
-                    .menu_book_outlined,
-
+              child: const Icon(
+                Icons.menu_book_outlined,
                 size: 38,
-
                 color:
-                    Color(
-                  0xFF176B3A,
-                ),
+                    Color(0xFF176B3A),
               ),
             ),
 
-            const SizedBox(
-                height: 15),
+            const SizedBox(height: 15),
 
             const Text(
               'No journals yet',
@@ -1797,44 +1798,35 @@ class HomePage extends StatelessWidget {
               style:
                   TextStyle(
                 fontSize: 18,
-
                 fontWeight:
                     FontWeight.bold,
-
                 color:
-                    Color(
-                  0xFF26352C,
-                ),
+                    Color(0xFF26352C),
               ),
             ),
 
-            const SizedBox(
-                height: 8),
+            const SizedBox(height: 8),
 
-            const Text(
-              'Create your first journal entry.',
+            Text(
+              message,
 
               textAlign:
                   TextAlign.center,
 
               style:
-                  TextStyle(
-                color:
-                    Colors.grey,
+                  const TextStyle(
+                color: Colors.grey,
               ),
             ),
 
-            const SizedBox(
-                height: 20),
+            const SizedBox(height: 20),
 
             ElevatedButton.icon(
               onPressed:
                   onAddJournal,
 
               icon:
-                  const Icon(
-                Icons.add,
-              ),
+                  const Icon(Icons.add),
 
               label:
                   const Text(
@@ -1842,12 +1834,9 @@ class HomePage extends StatelessWidget {
               ),
 
               style:
-                  ElevatedButton
-                      .styleFrom(
+                  ElevatedButton.styleFrom(
                 backgroundColor:
-                    const Color(
-                  0xFF176B3A,
-                ),
+                    const Color(0xFF176B3A),
 
                 foregroundColor:
                     Colors.white,
@@ -1857,10 +1846,7 @@ class HomePage extends StatelessWidget {
                 shape:
                     RoundedRectangleBorder(
                   borderRadius:
-                      BorderRadius
-                          .circular(
-                    13,
-                  ),
+                      BorderRadius.circular(13),
                 ),
               ),
             ),
@@ -1872,20 +1858,16 @@ class HomePage extends StatelessWidget {
 }
 
 // =====================================================
-// HOME HEADER PARABOLA
+// HEADER CLIPPER
 // =====================================================
 
 class HomeHeaderClipper
     extends CustomClipper<Path> {
   @override
   Path getClip(Size size) {
-    final path =
-        Path();
+    final path = Path();
 
-    path.moveTo(
-      0,
-      0,
-    );
+    path.moveTo(0, 0);
 
     path.lineTo(
       0,
@@ -1911,350 +1893,8 @@ class HomeHeaderClipper
 
   @override
   bool shouldReclip(
-    CustomClipper<Path>
-        oldClipper,
+    CustomClipper<Path> oldClipper,
   ) {
     return false;
   }
-}
-
-// =====================================================
-// HOME SHIMMER
-// =====================================================
-
-class HomeShimmer
-    extends StatelessWidget {
-  const HomeShimmer({
-    super.key,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor:
-          const Color(0xFFF5F8F4),
-
-      body: SafeArea(
-        child: Shimmer.fromColors(
-          baseColor:
-              const Color(0xFFE2E8E3),
-
-          highlightColor:
-              const Color(0xFFF7FAF7),
-
-          child: Column(
-            children: [
-              // GREEN HEADER SKELETON
-
-              Container(
-                height: 245,
-                width:
-                    double.infinity,
-
-                decoration:
-                    const BoxDecoration(
-                  color:
-                      Color(0xFFE2E8E3),
-
-                  borderRadius:
-                      BorderRadius.only(
-                    bottomLeft:
-                        Radius.circular(
-                      45,
-                    ),
-
-                    bottomRight:
-                        Radius.circular(
-                      45,
-                    ),
-                  ),
-                ),
-
-                padding:
-                    const EdgeInsets
-                        .all(
-                  22,
-                ),
-
-                child: Column(
-                  crossAxisAlignment:
-                      CrossAxisAlignment
-                          .start,
-
-                  children: [
-                    const SizedBox(
-                        height: 10),
-
-                    Row(
-                      mainAxisAlignment:
-                          MainAxisAlignment
-                              .spaceBetween,
-
-                      children: [
-                        Column(
-                          crossAxisAlignment:
-                              CrossAxisAlignment
-                                  .start,
-
-                          children: [
-                            skeletonBox(
-                              width: 80,
-                              height: 12,
-                            ),
-
-                            const SizedBox(
-                                height: 10),
-
-                            skeletonBox(
-                              width: 150,
-                              height: 25,
-                            ),
-                          ],
-                        ),
-
-                        skeletonCircle(
-                          size: 48,
-                        ),
-                      ],
-                    ),
-
-                    const SizedBox(
-                        height: 25),
-
-                    skeletonBox(
-                      width:
-                          double.infinity,
-
-                      height: 70,
-
-                      radius: 18,
-                    ),
-                  ],
-                ),
-              ),
-
-              // TITLE SKELETON
-
-              Padding(
-                padding:
-                    const EdgeInsets
-                        .fromLTRB(
-                  20,
-                  18,
-                  20,
-                  12,
-                ),
-
-                child: Align(
-                  alignment:
-                      Alignment.centerLeft,
-
-                  child: skeletonBox(
-                    width: 140,
-                    height: 20,
-                  ),
-                ),
-              ),
-
-              // JOURNAL SKELETON
-
-              const Expanded(
-                child:
-                    JournalShimmerList(),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// =====================================================
-// JOURNAL SHIMMER LIST
-// =====================================================
-
-class JournalShimmerList
-    extends StatelessWidget {
-  const JournalShimmerList({
-    super.key,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Shimmer.fromColors(
-      baseColor:
-          const Color(0xFFE2E8E3),
-
-      highlightColor:
-          const Color(0xFFF7FAF7),
-
-      child: ListView.builder(
-        padding:
-            const EdgeInsets
-                .fromLTRB(
-          20,
-          5,
-          20,
-          90,
-        ),
-
-        itemCount: 4,
-
-        itemBuilder:
-            (context, index) {
-          return Container(
-            margin:
-                const EdgeInsets
-                    .only(
-              bottom: 15,
-            ),
-
-            padding:
-                const EdgeInsets
-                    .all(
-              17,
-            ),
-
-            decoration:
-                BoxDecoration(
-              color:
-                  Colors.white,
-
-              borderRadius:
-                  BorderRadius
-                      .circular(
-                20,
-              ),
-            ),
-
-            child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment
-                      .start,
-
-              children: [
-                Row(
-                  children: [
-                    skeletonCircle(
-                      size: 38,
-                    ),
-
-                    const SizedBox(
-                        width: 10),
-
-                    skeletonBox(
-                      width: 100,
-                      height: 14,
-                    ),
-
-                    const Spacer(),
-
-                    skeletonBox(
-                      width: 55,
-                      height: 10,
-                    ),
-                  ],
-                ),
-
-                const SizedBox(
-                    height: 16),
-
-                skeletonBox(
-                  width: 190,
-                  height: 20,
-                ),
-
-                const SizedBox(
-                    height: 10),
-
-                // ONE LINE DESCRIPTION
-                skeletonBox(
-                  width:
-                      double.infinity,
-                  height: 12,
-                ),
-
-                const SizedBox(
-                    height: 18),
-
-                const Divider(
-                  color:
-                      Color(0xFFE2E8E3),
-                ),
-
-                const SizedBox(
-                    height: 10),
-
-                Row(
-                  children: [
-                    skeletonBox(
-                      width: 75,
-                      height: 13,
-                    ),
-
-                    const SizedBox(
-                        width: 20),
-
-                    skeletonBox(
-                      width: 90,
-                      height: 13,
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
-// =====================================================
-// SKELETON BOX
-// =====================================================
-
-Widget skeletonBox({
-  required double width,
-  required double height,
-  double radius = 8,
-}) {
-  return Container(
-    width: width,
-    height: height,
-
-    decoration:
-        BoxDecoration(
-      color:
-          const Color(0xFFE2E8E3),
-
-      borderRadius:
-          BorderRadius.circular(
-        radius,
-      ),
-    ),
-  );
-}
-
-// =====================================================
-// SKELETON CIRCLE
-// =====================================================
-
-Widget skeletonCircle({
-  required double size,
-}) {
-  return Container(
-    width: size,
-    height: size,
-
-    decoration:
-        const BoxDecoration(
-      color:
-          Color(0xFFE2E8E3),
-
-      shape:
-          BoxShape.circle,
-    ),
-  );
 }
