@@ -108,8 +108,6 @@ class _MainPageState extends State<MainPage> {
 
     if (!mounted) return;
 
-    // After creating/editing journal,
-    // go to Journal tab.
     setState(() {
       currentIndex = 2;
     });
@@ -172,17 +170,11 @@ class _MainPageState extends State<MainPage> {
 
         bottomNavigationBar: BottomNavigationBar(
           currentIndex: currentIndex,
-
           onTap: changeTab,
-
           type: BottomNavigationBarType.fixed,
-
           backgroundColor: Colors.white,
-
           selectedItemColor: const Color(0xFF176B3A),
-
           unselectedItemColor: const Color(0xFF9AA39D),
-
           elevation: 12,
 
           selectedLabelStyle: const TextStyle(
@@ -325,6 +317,58 @@ class HomePage extends StatelessWidget {
     } catch (_) {
       return 'Unknown User';
     }
+  }
+
+  // =====================================================
+  // GET COLLABORATORS
+  // =====================================================
+
+  List<String> getCollaborators(
+    Map<String, dynamic> journal,
+  ) {
+    final rawCollaborators = journal['collaborators'];
+
+    if (rawCollaborators is! List) {
+      return [];
+    }
+
+    return rawCollaborators
+        .map((item) => item.toString().trim())
+        .where((id) => id.isNotEmpty)
+        .toSet()
+        .toList();
+  }
+
+  // =====================================================
+  // OPEN COLLABORATORS
+  // =====================================================
+
+  Future<void> openCollaborators(
+    BuildContext context, {
+    required String journalId,
+    required String title,
+    required String ownerId,
+    required List<String> collaborators,
+  }) async {
+    if (journalId.isEmpty || collaborators.isEmpty) {
+      return;
+    }
+
+    final ownerName = await getJournalUserName(ownerId);
+
+    if (!context.mounted) return;
+
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => CollaborationDetailsPage(
+          journalId: journalId,
+          title: title,
+          ownerId: ownerId,
+          ownerName: ownerName,
+          collaborators: collaborators,
+        ),
+      ),
+    );
   }
 
   // =====================================================
@@ -473,10 +517,10 @@ class HomePage extends StatelessWidget {
                       }
 
                       if (snapshot.hasError) {
-                        return Center(
+                        return const Center(
                           child: Text(
                             'Unable to load comments.',
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: Colors.grey,
                             ),
                           ),
@@ -564,16 +608,13 @@ class HomePage extends StatelessWidget {
 
                         decoration: InputDecoration(
                           hintText: 'Write a comment...',
-
                           filled: true,
-
                           fillColor:
                               const Color(0xFFF5F8F4),
 
                           border: OutlineInputBorder(
                             borderRadius:
                                 BorderRadius.circular(15),
-
                             borderSide:
                                 BorderSide.none,
                           ),
@@ -587,7 +628,6 @@ class HomePage extends StatelessWidget {
                       decoration: BoxDecoration(
                         color:
                             const Color(0xFF176B3A),
-
                         borderRadius:
                             BorderRadius.circular(14),
                       ),
@@ -771,9 +811,7 @@ class HomePage extends StatelessWidget {
                             ],
                           ),
 
-                          // =================================================
                           // PROFILE BUTTON
-                          // =================================================
 
                           Material(
                             color: Colors.transparent,
@@ -792,7 +830,6 @@ class HomePage extends StatelessWidget {
                                     BoxDecoration(
                                   color: Colors.white
                                       .withOpacity(0.15),
-
                                   shape:
                                       BoxShape.circle,
                                 ),
@@ -811,9 +848,7 @@ class HomePage extends StatelessWidget {
 
                       const SizedBox(height: 22),
 
-                      // =================================================
                       // CREATE JOURNAL
-                      // =================================================
 
                       Material(
                         color: Colors.transparent,
@@ -942,9 +977,6 @@ class HomePage extends StatelessWidget {
                   stream: getAllJournals(),
 
                   builder: (context, snapshot) {
-                    // Do NOT block navigation if Firestore
-                    // is loading or has an error.
-
                     if (snapshot.connectionState ==
                         ConnectionState.waiting) {
                       return const Center(
@@ -1004,31 +1036,7 @@ class HomePage extends StatelessWidget {
 
                       children: [
                         // =================================================
-                        // COLLABORATORS
-                        // =================================================
-
-                        const Text(
-                          'Collaborators',
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight:
-                                FontWeight.bold,
-                            color:
-                                Color(0xFF26352C),
-                          ),
-                        ),
-
-                        const SizedBox(height: 8),
-
-                        _collaborationSection(
-                          context,
-                          journals,
-                        ),
-
-                        const SizedBox(height: 18),
-
-                        // =================================================
-                        // LATEST JOURNALS
+                        // LATEST JOURNALS ONLY
                         // =================================================
 
                         const Text(
@@ -1070,6 +1078,10 @@ class HomePage extends StatelessWidget {
                                           ?.toString() ??
                                       '';
 
+                              // GET COLLABORATORS
+                              final collaborators =
+                                  getCollaborators(journal);
+
                               String date = '';
 
                               final rawDate =
@@ -1105,6 +1117,9 @@ class HomePage extends StatelessWidget {
                                     description:
                                         description,
                                     date: date,
+                                    collaborators:
+                                        collaborators,
+                                    ownerId: userId,
                                   );
                                 },
                               );
@@ -1123,271 +1138,6 @@ class HomePage extends StatelessWidget {
   }
 
   // =====================================================
-  // COLLABORATION SECTION
-  // =====================================================
-
-  Widget _collaborationSection(
-    BuildContext context,
-    List<QueryDocumentSnapshot<Map<String, dynamic>>> journals,
-  ) {
-    final user =
-        FirebaseAuth.instance.currentUser;
-
-    if (user == null) {
-      return _collaboratorCard(
-        context,
-        journalId: '',
-        title: '',
-        ownerId: '',
-        ownerName: '',
-        collaborators: const [],
-      );
-    }
-
-    final currentUserId = user.uid;
-
-    for (final document in journals) {
-      final data = document.data();
-
-      final ownerId =
-          data['userId']?.toString() ?? '';
-
-      final title =
-          data['title']?.toString() ?? '';
-
-      final rawCollaborators =
-          data['collaborators'];
-
-      if (rawCollaborators is! List) {
-        continue;
-      }
-
-      final collaborators = rawCollaborators
-          .map((item) => item.toString().trim())
-          .where((id) => id.isNotEmpty)
-          .toSet()
-          .toList();
-
-      final isOwner =
-          ownerId == currentUserId;
-
-      final isCollaborator =
-          collaborators.contains(currentUserId);
-
-      if (!isOwner && !isCollaborator) {
-        continue;
-      }
-
-      if (collaborators.isEmpty) {
-        continue;
-      }
-
-      return FutureBuilder<String>(
-        future: getJournalUserName(ownerId),
-
-        builder: (context, snapshot) {
-          return _collaboratorCard(
-            context,
-
-            journalId: document.id,
-
-            title: title.isEmpty
-                ? 'Untitled Journal'
-                : title,
-
-            ownerId: ownerId,
-
-            ownerName:
-                snapshot.data ?? 'Unknown User',
-
-            collaborators: collaborators,
-          );
-        },
-      );
-    }
-
-    return _collaboratorCard(
-      context,
-      journalId: '',
-      title: '',
-      ownerId: '',
-      ownerName: '',
-      collaborators: const [],
-    );
-  }
-
-  // =====================================================
-  // COLLABORATOR CARD
-  // =====================================================
-
-  Widget _collaboratorCard(
-    BuildContext context, {
-    required String journalId,
-    required String title,
-    required String ownerId,
-    required String ownerName,
-    required List<String> collaborators,
-  }) {
-    final count = collaborators.length;
-
-    final clickable =
-        journalId.isNotEmpty && count > 0;
-
-    return Material(
-      color: Colors.transparent,
-
-      child: InkWell(
-        onTap: clickable
-            ? () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) =>
-                        CollaborationDetailsPage(
-                      journalId: journalId,
-                      title: title,
-                      ownerId: ownerId,
-                      ownerName: ownerName,
-                      collaborators: collaborators,
-                    ),
-                  ),
-                );
-              }
-            : null,
-
-        borderRadius:
-            BorderRadius.circular(17),
-
-        child: Container(
-          width: double.infinity,
-
-          margin:
-              const EdgeInsets.only(bottom: 5),
-
-          padding:
-              const EdgeInsets.symmetric(
-            horizontal: 15,
-            vertical: 12,
-          ),
-
-          decoration: BoxDecoration(
-            color: Colors.white,
-
-            borderRadius:
-                BorderRadius.circular(17),
-
-            border: Border.all(
-              color:
-                  const Color(0xFFE2EAE3),
-            ),
-          ),
-
-          child: Row(
-            children: [
-              Container(
-                height: 43,
-                width: 43,
-
-                decoration:
-                    BoxDecoration(
-                  color:
-                      const Color(0xFFE5F1E6),
-
-                  borderRadius:
-                      BorderRadius.circular(12),
-                ),
-
-                child: const Icon(
-                  Icons.people_outline,
-                  color:
-                      Color(0xFF176B3A),
-                  size: 23,
-                ),
-              ),
-
-              const SizedBox(width: 11),
-
-              Expanded(
-                child: Column(
-                  crossAxisAlignment:
-                      CrossAxisAlignment.start,
-
-                  children: [
-                    const Text(
-                      'Collaborators',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight:
-                            FontWeight.bold,
-                        color:
-                            Color(0xFF26352C),
-                      ),
-                    ),
-
-                    const SizedBox(height: 3),
-
-                    Text(
-                      count == 0
-                          ? 'No collaborators yet'
-                          : count == 1
-                              ? '1 collaborator'
-                              : '$count collaborators',
-
-                      style: const TextStyle(
-                        fontSize: 10,
-                        color:
-                            Color(0xFF7A857D),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-
-                decoration:
-                    BoxDecoration(
-                  color:
-                      const Color(0xFFE5F1E6),
-
-                  borderRadius:
-                      BorderRadius.circular(10),
-                ),
-
-                child: Text(
-                  '$count',
-
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight:
-                        FontWeight.bold,
-                    color:
-                        Color(0xFF176B3A),
-                  ),
-                ),
-              ),
-
-              const SizedBox(width: 7),
-
-              Icon(
-                Icons.chevron_right,
-                color: clickable
-                    ? const Color(0xFF176B3A)
-                    : Colors.grey,
-                size: 20,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  // =====================================================
   // JOURNAL CARD
   // =====================================================
 
@@ -1398,6 +1148,8 @@ class HomePage extends StatelessWidget {
     required String title,
     required String description,
     required String date,
+    required List<String> collaborators,
+    required String ownerId,
   }) {
     String firstLine =
         description.replaceAll('\n', ' ').trim();
@@ -1405,6 +1157,9 @@ class HomePage extends StatelessWidget {
     if (firstLine.isEmpty) {
       firstLine = 'No description';
     }
+
+    final collaboratorCount =
+        collaborators.length;
 
     return Material(
       color: Colors.transparent,
@@ -1460,6 +1215,10 @@ class HomePage extends StatelessWidget {
                 CrossAxisAlignment.start,
 
             children: [
+              // =================================================
+              // USER + DATE
+              // =================================================
+
               Row(
                 children: [
                   Container(
@@ -1514,6 +1273,10 @@ class HomePage extends StatelessWidget {
 
               const SizedBox(height: 14),
 
+              // =================================================
+              // TITLE
+              // =================================================
+
               Text(
                 title,
 
@@ -1533,6 +1296,10 @@ class HomePage extends StatelessWidget {
               ),
 
               const SizedBox(height: 7),
+
+              // =================================================
+              // DESCRIPTION
+              // =================================================
 
               Text(
                 firstLine,
@@ -1560,6 +1327,10 @@ class HomePage extends StatelessWidget {
               ),
 
               const SizedBox(height: 7),
+
+              // =================================================
+              // LIKE / COMMENTS / COLLABORATORS
+              // =================================================
 
               Row(
                 children: [
@@ -1654,7 +1425,7 @@ class HomePage extends StatelessWidget {
                     },
                   ),
 
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 5),
 
                   // =================================================
                   // COMMENTS
@@ -1735,6 +1506,84 @@ class HomePage extends StatelessWidget {
                   ),
 
                   const Spacer(),
+
+                  // =================================================
+                  // COLLABORATORS
+                  // =================================================
+
+                  if (collaboratorCount > 0)
+                    Material(
+                      color: Colors.transparent,
+
+                      child: InkWell(
+                        onTap: () {
+                          openCollaborators(
+                            context,
+                            journalId: journalId,
+                            title: title.isEmpty
+                                ? 'Untitled Journal'
+                                : title,
+                            ownerId: ownerId,
+                            collaborators:
+                                collaborators,
+                          );
+                        },
+
+                        borderRadius:
+                            BorderRadius.circular(10),
+
+                        child: Padding(
+                          padding:
+                              const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 6,
+                          ),
+
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.people_outline,
+                                size: 19,
+                                color:
+                                    Color(0xFF176B3A),
+                              ),
+
+                              const SizedBox(width: 5),
+
+                              Text(
+                                '$collaboratorCount',
+                                style:
+                                    const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight:
+                                      FontWeight.w600,
+                                  color:
+                                      Color(0xFF176B3A),
+                                ),
+                              ),
+
+                              const SizedBox(width: 3),
+
+                              const Text(
+                                'Collaborators',
+                                style:
+                                    TextStyle(
+                                  fontSize: 11,
+                                  color:
+                                      Color(0xFF7A857D),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+
+                  const SizedBox(width: 3),
+
+                  // =================================================
+                  // JOURNAL ARROW
+                  // =================================================
 
                   const Icon(
                     Icons.chevron_right,
