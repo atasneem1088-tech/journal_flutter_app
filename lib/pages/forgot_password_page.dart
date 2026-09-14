@@ -1,17 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../app_theme_controller.dart';
+
 class ForgotPasswordPage extends StatefulWidget {
   const ForgotPasswordPage({super.key});
 
   @override
-  State<ForgotPasswordPage> createState() =>
-      _ForgotPasswordPageState();
+  State<ForgotPasswordPage> createState() => _ForgotPasswordPageState();
 }
 
 class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
-  final TextEditingController emailController =
-      TextEditingController();
+  final TextEditingController emailController = TextEditingController();
 
   bool isLoading = false;
 
@@ -47,9 +47,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
     });
 
     try {
-      await FirebaseAuth.instance.sendPasswordResetEmail(
-        email: email,
-      );
+      await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
 
       if (!mounted) return;
 
@@ -65,7 +63,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
               children: [
                 Icon(
                   Icons.mark_email_read_outlined,
-                  color: Color(0xFF176B3A),
+                  color: AppColors.primaryDark,
                 ),
                 SizedBox(width: 10),
                 Expanded(
@@ -74,7 +72,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                     style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
-                      color: Color(0xFF26332B),
+                      color: AppColors.mainText,
                     ),
                   ),
                 ),
@@ -86,7 +84,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
               style: const TextStyle(
                 fontSize: 14,
                 height: 1.5,
-                color: Color(0xFF555B57),
+                color: AppColors.secondaryText,
               ),
             ),
             actions: [
@@ -97,7 +95,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                 child: const Text(
                   'OK',
                   style: TextStyle(
-                    color: Color(0xFF176B3A),
+                    color: AppColors.primaryDark,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -125,18 +123,15 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
           break;
 
         case 'too-many-requests':
-          message =
-              'Too many requests. Please try again later';
+          message = 'Too many requests. Please try again later';
           break;
 
         case 'network-request-failed':
-          message =
-              'Network error. Please check your internet connection';
+          message = 'Network error. Please check your internet connection';
           break;
 
         case 'operation-not-allowed':
-          message =
-              'Email/Password authentication is not enabled in Firebase';
+          message = 'Email/Password authentication is not enabled in Firebase';
           break;
 
         default:
@@ -144,19 +139,13 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
       }
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(message),
-          backgroundColor: Colors.redAccent,
-        ),
+        SnackBar(content: Text(message), backgroundColor: Colors.redAccent),
       );
     } catch (e) {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Error: $e'),
-          backgroundColor: Colors.redAccent,
-        ),
+        SnackBar(content: Text('Error: $e'), backgroundColor: Colors.redAccent),
       );
     } finally {
       if (mounted) {
@@ -184,10 +173,10 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF4F8F2),
+      backgroundColor: AppColors.background,
 
       appBar: AppBar(
-        backgroundColor: const Color(0xFFF4F8F2),
+        backgroundColor: AppColors.background,
         elevation: 0,
 
         leading: IconButton(
@@ -196,7 +185,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
           },
           icon: const Icon(
             Icons.arrow_back_ios_new,
-            color: Color(0xFF26332B),
+            color: AppColors.mainText,
             size: 20,
           ),
         ),
@@ -204,7 +193,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
         title: const Text(
           'Forgot Password',
           style: TextStyle(
-            color: Color(0xFF26332B),
+            color: AppColors.mainText,
             fontSize: 20,
             fontWeight: FontWeight.bold,
           ),
@@ -215,9 +204,8 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
         child: Stack(
           children: [
             // =================================================
-            // GREEN WAVE (bottom-anchored, fixed 70px strip)
+            // WAVE (bottom-anchored, fixed 70px strip)
             // =================================================
-
             Positioned(
               left: 0,
               right: 0,
@@ -225,9 +213,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
               child: IgnorePointer(
                 child: SizedBox(
                   height: 70,
-                  child: CustomPaint(
-                    painter: ForgotPasswordWavePainter(),
-                  ),
+                  child: CustomPaint(painter: ForgotPasswordWavePainter()),
                 ),
               ),
             ),
@@ -237,44 +223,35 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
             // wave always sits at the true bottom of the screen,
             // even when content is short)
             // =================================================
-
             Positioned.fill(
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   return SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(
-                      28,
-                      30,
-                      28,
-                      90,
-                    ),
+                    padding: const EdgeInsets.fromLTRB(28, 30, 28, 90),
                     child: ConstrainedBox(
                       constraints: BoxConstraints(
-                        minHeight:
-                            constraints.maxHeight - 30 - 90,
+                        minHeight: constraints.maxHeight - 30 - 90,
                       ),
                       child: Column(
-                        crossAxisAlignment:
-                            CrossAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.center,
 
                         children: [
                           // =================================================
                           // ICON
                           // =================================================
-
                           Container(
                             height: 115,
                             width: 115,
 
                             decoration: const BoxDecoration(
                               shape: BoxShape.circle,
-                              color: Color(0xFFE5F1E5),
+                              color: AppColors.softAccent,
                             ),
 
                             child: const Icon(
                               Icons.lock_reset_outlined,
                               size: 58,
-                              color: Color(0xFF176B3A),
+                              color: AppColors.primaryDark,
                             ),
                           ),
 
@@ -283,7 +260,6 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                           // =================================================
                           // TITLE
                           // =================================================
-
                           const Text(
                             'Reset Your Password',
                             textAlign: TextAlign.center,
@@ -291,7 +267,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                             style: TextStyle(
                               fontSize: 27,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFF145C32),
+                              color: AppColors.mainText,
                             ),
                           ),
 
@@ -305,7 +281,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                             style: TextStyle(
                               fontSize: 14,
                               height: 1.5,
-                              color: Color(0xFF555B57),
+                              color: AppColors.secondaryText,
                             ),
                           ),
 
@@ -314,56 +290,50 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                           // =================================================
                           // EMAIL
                           // =================================================
-
                           Container(
                             height: 58,
 
                             decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius:
-                                  BorderRadius.circular(16),
+                              color: AppColors.inputBackground,
+                              borderRadius: BorderRadius.circular(16),
 
-                              border: Border.all(
-                                color: const Color(0xFFE1E6E1),
-                              ),
+                              border: Border.all(color: AppColors.border),
                             ),
 
                             child: TextField(
                               controller: emailController,
 
-                              keyboardType:
-                                  TextInputType.emailAddress,
+                              keyboardType: TextInputType.emailAddress,
+
+                              cursorColor: AppColors.primary,
 
                               style: const TextStyle(
                                 fontSize: 15,
-                                color: Color(0xFF26332B),
+                                color: AppColors.mainText,
                               ),
 
-                              decoration:
-                                  const InputDecoration(
+                              decoration: const InputDecoration(
                                 labelText: 'Email',
-                                hintText:
-                                    'Enter your registered email',
+                                hintText: 'Enter your registered email',
 
                                 prefixIcon: Icon(
                                   Icons.email_outlined,
-                                  color: Color(0xFF176B3A),
+                                  color: AppColors.primaryDark,
                                 ),
 
                                 labelStyle: TextStyle(
-                                  color: Color(0xFF39443D),
+                                  color: AppColors.secondaryText,
                                   fontSize: 13,
                                 ),
 
                                 hintStyle: TextStyle(
-                                  color: Colors.grey,
+                                  color: Color(0xFFAAA3A5),
                                   fontSize: 14,
                                 ),
 
                                 border: InputBorder.none,
 
-                                contentPadding:
-                                    EdgeInsets.symmetric(
+                                contentPadding: EdgeInsets.symmetric(
                                   horizontal: 16,
                                   vertical: 17,
                                 ),
@@ -376,33 +346,25 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                           // =================================================
                           // SEND RESET LINK
                           // =================================================
-
                           SizedBox(
                             width: double.infinity,
                             height: 54,
 
                             child: ElevatedButton(
-                              onPressed:
-                                  isLoading
-                                      ? null
-                                      : sendResetLink,
+                              onPressed: isLoading ? null : sendResetLink,
 
-                              style:
-                                  ElevatedButton.styleFrom(
-                                backgroundColor:
-                                    const Color(0xFF176B3A),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.primaryDark,
 
-                                disabledBackgroundColor:
-                                    const Color(0xFF9AB7A4),
+                                disabledBackgroundColor: AppColors.primaryDark
+                                    .withOpacity(0.6),
 
                                 foregroundColor: Colors.white,
 
                                 elevation: 0,
 
-                                shape:
-                                    RoundedRectangleBorder(
-                                  borderRadius:
-                                      BorderRadius.circular(15),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(15),
                                 ),
                               ),
 
@@ -411,21 +373,18 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                                       height: 23,
                                       width: 23,
 
-                                      child:
-                                          CircularProgressIndicator(
+                                      child: CircularProgressIndicator(
                                         strokeWidth: 2.5,
                                         color: Colors.white,
                                       ),
                                     )
                                   : const Row(
                                       mainAxisAlignment:
-                                          MainAxisAlignment
-                                              .center,
+                                          MainAxisAlignment.center,
 
                                       children: [
                                         Icon(
-                                          Icons
-                                              .mark_email_read_outlined,
+                                          Icons.mark_email_read_outlined,
                                           size: 21,
                                         ),
 
@@ -435,8 +394,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                                           'Send Reset Link',
                                           style: TextStyle(
                                             fontSize: 16,
-                                            fontWeight:
-                                                FontWeight.bold,
+                                            fontWeight: FontWeight.bold,
                                           ),
                                         ),
                                       ],
@@ -449,7 +407,6 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                           // =================================================
                           // BACK TO LOGIN
                           // =================================================
-
                           TextButton(
                             onPressed: () {
                               Navigator.pop(context);
@@ -458,7 +415,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                             child: const Text(
                               'Back to Login',
                               style: TextStyle(
-                                color: Color(0xFF176B3A),
+                                color: AppColors.primaryDark,
                                 fontSize: 14,
                                 fontWeight: FontWeight.bold,
                               ),
@@ -470,27 +427,24 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                           // =================================================
                           // INFO
                           // =================================================
-
                           Container(
                             width: double.infinity,
 
                             padding: const EdgeInsets.all(16),
 
                             decoration: BoxDecoration(
-                              color: const Color(0xFFEAF4E9),
+                              color: AppColors.softAccent,
 
-                              borderRadius:
-                                  BorderRadius.circular(16),
+                              borderRadius: BorderRadius.circular(16),
                             ),
 
                             child: const Row(
-                              crossAxisAlignment:
-                                  CrossAxisAlignment.start,
+                              crossAxisAlignment: CrossAxisAlignment.start,
 
                               children: [
                                 Icon(
                                   Icons.info_outline,
-                                  color: Color(0xFF176B3A),
+                                  color: AppColors.primaryDark,
                                   size: 22,
                                 ),
 
@@ -505,7 +459,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                                     style: TextStyle(
                                       fontSize: 12,
                                       height: 1.5,
-                                      color: Color(0xFF4F5B53),
+                                      color: AppColors.secondaryText,
                                     ),
                                   ),
                                 ),
@@ -527,26 +481,19 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
 }
 
 // =====================================================
-// GREEN WAVE
+// WAVE (journal palette)
 // =====================================================
 
-class ForgotPasswordWavePainter
-    extends CustomPainter {
+class ForgotPasswordWavePainter extends CustomPainter {
   @override
-  void paint(
-    Canvas canvas,
-    Size size,
-  ) {
+  void paint(Canvas canvas, Size size) {
     final lightPaint = Paint()
-      ..color = const Color(0xFFB8D8B8)
+      ..color = AppColors.softAccent
       ..style = PaintingStyle.fill;
 
     final lightPath = Path();
 
-    lightPath.moveTo(
-      0,
-      size.height * 0.30,
-    );
+    lightPath.moveTo(0, size.height * 0.30);
 
     lightPath.quadraticBezierTo(
       size.width * 0.25,
@@ -562,33 +509,21 @@ class ForgotPasswordWavePainter
       size.height * 0.30,
     );
 
-    lightPath.lineTo(
-      size.width,
-      size.height,
-    );
+    lightPath.lineTo(size.width, size.height);
 
-    lightPath.lineTo(
-      0,
-      size.height,
-    );
+    lightPath.lineTo(0, size.height);
 
     lightPath.close();
 
-    canvas.drawPath(
-      lightPath,
-      lightPaint,
-    );
+    canvas.drawPath(lightPath, lightPaint);
 
     final darkPaint = Paint()
-      ..color = const Color(0xFF176B3A)
+      ..color = AppColors.primaryDark
       ..style = PaintingStyle.fill;
 
     final darkPath = Path();
 
-    darkPath.moveTo(
-      0,
-      size.height * 0.55,
-    );
+    darkPath.moveTo(0, size.height * 0.55);
 
     darkPath.quadraticBezierTo(
       size.width * 0.25,
@@ -604,28 +539,17 @@ class ForgotPasswordWavePainter
       size.height * 0.50,
     );
 
-    darkPath.lineTo(
-      size.width,
-      size.height,
-    );
+    darkPath.lineTo(size.width, size.height);
 
-    darkPath.lineTo(
-      0,
-      size.height,
-    );
+    darkPath.lineTo(0, size.height);
 
     darkPath.close();
 
-    canvas.drawPath(
-      darkPath,
-      darkPaint,
-    );
+    canvas.drawPath(darkPath, darkPaint);
   }
 
   @override
-  bool shouldRepaint(
-    covariant CustomPainter oldDelegate,
-  ) {
+  bool shouldRepaint(covariant CustomPainter oldDelegate) {
     return false;
   }
 }

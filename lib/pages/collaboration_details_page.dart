@@ -1,6 +1,7 @@
-
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+
+import '../app_theme_controller.dart';
 
 class CollaborationDetailsPage extends StatefulWidget {
   final String journalId;
@@ -23,32 +24,34 @@ class CollaborationDetailsPage extends StatefulWidget {
       _CollaborationDetailsPageState();
 }
 
-class _CollaborationDetailsPageState
-    extends State<CollaborationDetailsPage> {
+class _CollaborationDetailsPageState extends State<CollaborationDetailsPage> {
   final FirebaseFirestore firestore = FirebaseFirestore.instance;
-
-  bool isLoading = true;
 
   List<Map<String, dynamic>> collaboratorDetails = [];
 
   String journalDescription = '';
   String journalDate = '';
 
+  bool isCollaboratorsLoading = true;
+
   @override
   void initState() {
     super.initState();
-    loadCollaboratorDetails();
+
+    // Page open hote hi journal information aur
+    // collaborators load honge.
+    loadPageData();
   }
 
   // =========================================================
-  // LOAD COLLABORATORS + JOURNAL DATA
+  // LOAD JOURNAL + COLLABORATORS
   // =========================================================
 
-  Future<void> loadCollaboratorDetails() async {
+  Future<void> loadPageData() async {
     try {
-      // -------------------------------------------------------
-      // LOAD JOURNAL
-      // -------------------------------------------------------
+      // =====================================================
+      // JOURNAL DATA
+      // =====================================================
 
       final journalDoc = await firestore
           .collection('journals')
@@ -59,43 +62,69 @@ class _CollaborationDetailsPageState
         final journalData = journalDoc.data() ?? {};
 
         journalDescription =
-            journalData['description']?.toString() ?? '';
+            journalData['description']?.toString().trim() ?? '';
 
-        journalDate =
-            journalData['date']?.toString() ?? '';
+        journalDate = journalData['date']?.toString().trim() ?? '';
+
+        // Agar date field empty hai aur createdAt Timestamp hai
+        // to createdAt se date show karne ki koshish.
+        if (journalDate.isEmpty) {
+          final createdAt = journalData['createdAt'];
+
+          if (createdAt is Timestamp) {
+            final date = createdAt.toDate();
+
+            journalDate =
+                '${date.day.toString().padLeft(2, '0')}/'
+                '${date.month.toString().padLeft(2, '0')}/'
+                '${date.year}';
+          }
+        }
       }
 
-      // -------------------------------------------------------
-      // LOAD EACH COLLABORATOR
-      // -------------------------------------------------------
+      // =====================================================
+      // COLLABORATORS
+      // =====================================================
+
+      if (widget.collaborators.isEmpty) {
+        if (!mounted) return;
+
+        setState(() {
+          collaboratorDetails = [];
+          isCollaboratorsLoading = false;
+        });
+
+        return;
+      }
+
+      // Sab users ko parallel mein load karo.
+      final List<DocumentSnapshot<Map<String, dynamic>>> userDocuments =
+          await Future.wait(
+            widget.collaborators.map((userId) {
+              return firestore.collection('users').doc(userId).get();
+            }),
+          );
 
       final List<Map<String, dynamic>> temp = [];
 
-      for (final userId in widget.collaborators) {
-        try {
-          final userDoc = await firestore
-              .collection('users')
-              .doc(userId)
-              .get();
+      for (int i = 0; i < widget.collaborators.length; i++) {
+        final String userId = widget.collaborators[i];
 
-          if (userDoc.exists) {
-            final userData = userDoc.data() ?? {};
+        final userDoc = userDocuments[i];
 
-            temp.add({
-              'id': userId,
-              'name':
-                  userData['name']?.toString() ?? 'Unknown User',
-              'email':
-                  userData['email']?.toString() ?? 'No email',
-            });
-          } else {
-            temp.add({
-              'id': userId,
-              'name': 'Unknown User',
-              'email': 'No email available',
-            });
-          }
-        } catch (_) {
+        if (userDoc.exists) {
+          final userData = userDoc.data() ?? {};
+
+          temp.add({
+            'id': userId,
+            'name': userData['name']?.toString().trim().isNotEmpty == true
+                ? userData['name'].toString().trim()
+                : 'Unknown User',
+            'email': userData['email']?.toString().trim().isNotEmpty == true
+                ? userData['email'].toString().trim()
+                : 'No email',
+          });
+        } else {
           temp.add({
             'id': userId,
             'name': 'Unknown User',
@@ -108,20 +137,21 @@ class _CollaborationDetailsPageState
 
       setState(() {
         collaboratorDetails = temp;
-        isLoading = false;
+        isCollaboratorsLoading = false;
       });
     } catch (e) {
+      debugPrint('Collaboration page error: $e');
+
       if (!mounted) return;
 
       setState(() {
-        isLoading = false;
+        isCollaboratorsLoading = false;
       });
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            'Error loading collaborators: $e',
-          ),
+          content: Text('Unable to load collaboration details'),
+          backgroundColor: Colors.redAccent,
         ),
       );
     }
@@ -131,45 +161,38 @@ class _CollaborationDetailsPageState
   // COLLABORATOR CARD
   // =========================================================
 
-  Widget collaboratorCard(
-    Map<String, dynamic> collaborator,
-  ) {
-    final String name =
-        collaborator['name']?.toString() ?? 'Unknown User';
+  Widget collaboratorCard(Map<String, dynamic> collaborator) {
+    final String name = collaborator['name']?.toString() ?? 'Unknown User';
 
-    final String email =
-        collaborator['email']?.toString() ?? 'No email';
+    final String email = collaborator['email']?.toString() ?? 'No email';
 
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.all(17),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.inputBackground,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: const Color(0xFFE2EAE3),
-        ),
+        border: Border.all(color: AppColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // ---------------------------------------------------
-          // USER
-          // ---------------------------------------------------
-
+          // ===================================================
+          // USER INFORMATION
+          // ===================================================
           Row(
             children: [
               Container(
                 height: 48,
                 width: 48,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE4F0E5),
+                  color: AppColors.softAccent,
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: const Icon(
                   Icons.person_outline,
-                  color: Color(0xFF176B3A),
+                  color: AppColors.primaryDark,
                   size: 25,
                 ),
               ),
@@ -178,15 +201,16 @@ class _CollaborationDetailsPageState
 
               Expanded(
                 child: Column(
-                  crossAxisAlignment:
-                      CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
-                        color: Color(0xFF26352C),
+                        color: AppColors.mainText,
                       ),
                     ),
 
@@ -197,7 +221,7 @@ class _CollaborationDetailsPageState
                         const Icon(
                           Icons.email_outlined,
                           size: 14,
-                          color: Color(0xFF7A857D),
+                          color: AppColors.secondaryText,
                         ),
 
                         const SizedBox(width: 5),
@@ -205,10 +229,11 @@ class _CollaborationDetailsPageState
                         Expanded(
                           child: Text(
                             email,
+                            maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               fontSize: 12,
-                              color: Color(0xFF7A857D),
+                              color: AppColors.secondaryText,
                             ),
                           ),
                         ),
@@ -218,13 +243,12 @@ class _CollaborationDetailsPageState
                 ),
               ),
 
+              const SizedBox(width: 8),
+
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 9,
-                  vertical: 5,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE8F3E9),
+                  color: AppColors.softAccent,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: const Text(
@@ -232,7 +256,7 @@ class _CollaborationDetailsPageState
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFF176B3A),
+                    color: AppColors.primaryDark,
                   ),
                 ),
               ),
@@ -241,15 +265,14 @@ class _CollaborationDetailsPageState
 
           const SizedBox(height: 16),
 
-          // ---------------------------------------------------
+          // ===================================================
           // JOURNAL INFORMATION
-          // ---------------------------------------------------
-
+          // ===================================================
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(13),
             decoration: BoxDecoration(
-              color: const Color(0xFFF5F8F4),
+              color: AppColors.background,
               borderRadius: BorderRadius.circular(13),
             ),
             child: Column(
@@ -260,18 +283,18 @@ class _CollaborationDetailsPageState
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFF7A857D),
+                    color: AppColors.secondaryText,
                   ),
                 ),
 
                 const SizedBox(height: 5),
 
                 Text(
-                  widget.title,
+                  widget.title.isEmpty ? 'Untitled Journal' : widget.title,
                   style: const TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF26352C),
+                    color: AppColors.mainText,
                   ),
                 ),
 
@@ -283,7 +306,7 @@ class _CollaborationDetailsPageState
                       const Icon(
                         Icons.calendar_today_outlined,
                         size: 13,
-                        color: Color(0xFF176B3A),
+                        color: AppColors.primaryDark,
                       ),
 
                       const SizedBox(width: 5),
@@ -292,7 +315,7 @@ class _CollaborationDetailsPageState
                         journalDate,
                         style: const TextStyle(
                           fontSize: 11,
-                          color: Color(0xFF657068),
+                          color: AppColors.secondaryText,
                         ),
                       ),
                     ],
@@ -302,10 +325,9 @@ class _CollaborationDetailsPageState
             ),
           ),
 
-          // ---------------------------------------------------
-          // WHAT IS THIS JOURNAL ABOUT?
-          // ---------------------------------------------------
-
+          // ===================================================
+          // DESCRIPTION
+          // ===================================================
           if (journalDescription.isNotEmpty) ...[
             const SizedBox(height: 12),
 
@@ -314,7 +336,7 @@ class _CollaborationDetailsPageState
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF536057),
+                color: AppColors.secondaryText,
               ),
             ),
 
@@ -322,12 +344,12 @@ class _CollaborationDetailsPageState
 
             Text(
               journalDescription,
-              maxLines: 4,
+              maxLines: 5,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontSize: 12,
                 height: 1.5,
-                color: Color(0xFF7A857D),
+                color: AppColors.secondaryText,
               ),
             ),
           ],
@@ -346,7 +368,7 @@ class _CollaborationDetailsPageState
       margin: const EdgeInsets.only(bottom: 20),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFFE8F3E9),
+        color: AppColors.softAccent,
         borderRadius: BorderRadius.circular(18),
       ),
       child: Row(
@@ -355,12 +377,12 @@ class _CollaborationDetailsPageState
             height: 48,
             width: 48,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.inputBackground,
               borderRadius: BorderRadius.circular(14),
             ),
             child: const Icon(
               Icons.person_outline,
-              color: Color(0xFF176B3A),
+              color: AppColors.primaryDark,
               size: 25,
             ),
           ),
@@ -369,27 +391,26 @@ class _CollaborationDetailsPageState
 
           Expanded(
             child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
                   'Journal Owner',
                   style: TextStyle(
                     fontSize: 10,
-                    color: Color(0xFF657068),
+                    color: AppColors.secondaryText,
                   ),
                 ),
 
                 const SizedBox(height: 4),
 
                 Text(
-                  widget.ownerName.isEmpty
-                      ? 'Journal Owner'
-                      : widget.ownerName,
+                  widget.ownerName.isEmpty ? 'Journal Owner' : widget.ownerName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF26352C),
+                    color: AppColors.mainText,
                   ),
                 ),
               ],
@@ -407,16 +428,11 @@ class _CollaborationDetailsPageState
   Widget emptyState() {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(
-        vertical: 35,
-        horizontal: 20,
-      ),
+      padding: const EdgeInsets.symmetric(vertical: 35, horizontal: 20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.inputBackground,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: const Color(0xFFE2EAE3),
-        ),
+        border: Border.all(color: AppColors.border),
       ),
       child: Column(
         children: [
@@ -424,13 +440,13 @@ class _CollaborationDetailsPageState
             height: 60,
             width: 60,
             decoration: BoxDecoration(
-              color: const Color(0xFFE8F3E9),
+              color: AppColors.softAccent,
               borderRadius: BorderRadius.circular(18),
             ),
             child: const Icon(
               Icons.groups_outlined,
               size: 30,
-              color: Color(0xFF176B3A),
+              color: AppColors.primaryDark,
             ),
           ),
 
@@ -441,7 +457,7 @@ class _CollaborationDetailsPageState
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.bold,
-              color: Color(0xFF26352C),
+              color: AppColors.mainText,
             ),
           ),
 
@@ -450,10 +466,7 @@ class _CollaborationDetailsPageState
           const Text(
             'No one has joined this journal yet.',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 12,
-              color: Color(0xFF7A857D),
-            ),
+            style: TextStyle(fontSize: 12, color: AppColors.secondaryText),
           ),
         ],
       ),
@@ -467,10 +480,13 @@ class _CollaborationDetailsPageState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F8F4),
+      backgroundColor: AppColors.background,
 
+      // =====================================================
+      // APP BAR
+      // =====================================================
       appBar: AppBar(
-        backgroundColor: const Color(0xFFF5F8F4),
+        backgroundColor: AppColors.background,
         elevation: 0,
 
         leading: IconButton(
@@ -479,7 +495,7 @@ class _CollaborationDetailsPageState
           },
           icon: const Icon(
             Icons.arrow_back_ios_new,
-            color: Color(0xFF26352C),
+            color: AppColors.mainText,
             size: 20,
           ),
         ),
@@ -487,132 +503,50 @@ class _CollaborationDetailsPageState
         title: const Text(
           'Collaborators',
           style: TextStyle(
-            color: Color(0xFF26352C),
+            color: AppColors.mainText,
             fontWeight: FontWeight.bold,
           ),
         ),
       ),
 
-      body: isLoading
-          ? const Center(
-              child: CircularProgressIndicator(
-                color: Color(0xFF176B3A),
-              ),
-            )
-          : SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(
-                20,
-                10,
-                20,
-                30,
+      // =====================================================
+      // BODY
+      // =====================================================
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 10, 20, 30),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // =================================================
+            // JOURNAL HEADER
+            // =================================================
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: AppColors.softAccent,
+                borderRadius: BorderRadius.circular(20),
               ),
               child: Column(
-                crossAxisAlignment:
-                    CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // =================================================
-                  // JOURNAL HEADER
-                  // =================================================
-
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFE8F3E9),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Column(
-                      crossAxisAlignment:
-                          CrossAxisAlignment.start,
-                      children: [
-                        const Row(
-                          children: [
-                            Icon(
-                              Icons.menu_book_outlined,
-                              size: 18,
-                              color: Color(0xFF176B3A),
-                            ),
-                            SizedBox(width: 7),
-                            Text(
-                              'COLLABORATIVE JOURNAL',
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 1,
-                                color: Color(0xFF176B3A),
-                              ),
-                            ),
-                          ],
-                        ),
-
-                        const SizedBox(height: 12),
-
-                        Text(
-                          widget.title,
-                          style: const TextStyle(
-                            fontSize: 21,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF26352C),
-                          ),
-                        ),
-
-                        const SizedBox(height: 6),
-
-                        Text(
-                          '${collaboratorDetails.length} '
-                          '${collaboratorDetails.length == 1 ? 'collaborator' : 'collaborators'}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: Color(0xFF657068),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 20),
-
-                  // =================================================
-                  // OWNER
-                  // =================================================
-
-                  ownerCard(),
-
-                  // =================================================
-                  // COLLABORATORS TITLE
-                  // =================================================
-
-                  Row(
+                  const Row(
                     children: [
-                      const Expanded(
-                        child: Text(
-                          'Collaborators',
-                          style: TextStyle(
-                            fontSize: 19,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF26352C),
-                          ),
-                        ),
+                      Icon(
+                        Icons.menu_book_outlined,
+                        size: 18,
+                        color: AppColors.primaryDark,
                       ),
 
-                      Container(
-                        padding:
-                            const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFE8F3E9),
-                          borderRadius:
-                              BorderRadius.circular(9),
-                        ),
-                        child: Text(
-                          '${collaboratorDetails.length}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF176B3A),
-                          ),
+                      SizedBox(width: 7),
+
+                      Text(
+                        'COLLABORATIVE JOURNAL',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 1,
+                          color: AppColors.primaryDark,
                         ),
                       ),
                     ],
@@ -620,20 +554,101 @@ class _CollaborationDetailsPageState
 
                   const SizedBox(height: 12),
 
-                  // =================================================
-                  // COLLABORATOR LIST
-                  // =================================================
-
-                  if (collaboratorDetails.isEmpty)
-                    emptyState()
-                  else
-                    ...collaboratorDetails.map(
-                      (collaborator) =>
-                          collaboratorCard(collaborator),
+                  Text(
+                    widget.title.isEmpty ? 'Untitled Journal' : widget.title,
+                    style: const TextStyle(
+                      fontSize: 21,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.mainText,
                     ),
+                  ),
+
+                  const SizedBox(height: 6),
+
+                  Text(
+                    '${widget.collaborators.length} '
+                    '${widget.collaborators.length == 1 ? 'collaborator' : 'collaborators'}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.secondaryText,
+                    ),
+                  ),
                 ],
               ),
             ),
+
+            const SizedBox(height: 20),
+
+            // =================================================
+            // OWNER
+            // =================================================
+            ownerCard(),
+
+            // =================================================
+            // COLLABORATORS TITLE
+            // =================================================
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Collaborators',
+                    style: TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.mainText,
+                    ),
+                  ),
+                ),
+
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.softAccent,
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: Text(
+                    '${widget.collaborators.length}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.primaryDark,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 12),
+
+            // =================================================
+            // COLLABORATOR LIST
+            // =================================================
+            if (isCollaboratorsLoading)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 30),
+                child: Center(
+                  child: SizedBox(
+                    height: 25,
+                    width: 25,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      color: AppColors.primaryDark,
+                    ),
+                  ),
+                ),
+              )
+            else if (collaboratorDetails.isEmpty)
+              emptyState()
+            else
+              ...collaboratorDetails.map(
+                (collaborator) => collaboratorCard(collaborator),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -5,6 +5,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 
 import 'login_page.dart';
 import '../main.dart';
+import '../app_theme_controller.dart';
 
 class SignupPage extends StatefulWidget {
   const SignupPage({super.key});
@@ -31,11 +32,9 @@ class _SignupPageState extends State<SignupPage> {
         rollNoController.text.trim().isEmpty ||
         emailController.text.trim().isEmpty ||
         passwordController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please fill all fields'),
-        ),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Please fill all fields')));
       return;
     }
 
@@ -44,18 +43,15 @@ class _SignupPageState extends State<SignupPage> {
     });
 
     try {
-      UserCredential userCredential =
-          await FirebaseAuth.instance.createUserWithEmailAndPassword(
-        email: emailController.text.trim(),
-        password: passwordController.text.trim(),
-      );
+      UserCredential userCredential = await FirebaseAuth.instance
+          .createUserWithEmailAndPassword(
+            email: emailController.text.trim(),
+            password: passwordController.text.trim(),
+          );
 
       String uid = userCredential.user!.uid;
 
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(uid)
-          .set({
+      await FirebaseFirestore.instance.collection('users').doc(uid).set({
         'name': nameController.text.trim(),
         'rollNo': rollNoController.text.trim(),
         'email': emailController.text.trim(),
@@ -66,16 +62,12 @@ class _SignupPageState extends State<SignupPage> {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Account created successfully'),
-        ),
+        const SnackBar(content: Text('Account created successfully')),
       );
 
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(
-          builder: (context) => const LoginPage(),
-        ),
+        MaterialPageRoute(builder: (context) => const LoginPage()),
       );
     } on FirebaseAuthException catch (e) {
       String message = 'Signup failed';
@@ -90,19 +82,15 @@ class _SignupPageState extends State<SignupPage> {
 
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(message),
-        ),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
     } catch (e) {
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Error: $e'),
-        ),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Error: $e')));
     } finally {
       if (mounted) {
         setState(() {
@@ -124,10 +112,8 @@ class _SignupPageState extends State<SignupPage> {
     try {
       final GoogleSignIn googleSignIn = GoogleSignIn();
 
-      final GoogleSignInAccount? googleUser =
-          await googleSignIn.signIn();
+      final GoogleSignInAccount? googleUser = await googleSignIn.signIn();
 
-      // User cancelled Google account selection
       if (googleUser == null) {
         if (mounted) {
           setState(() {
@@ -140,31 +126,24 @@ class _SignupPageState extends State<SignupPage> {
       final GoogleSignInAuthentication googleAuth =
           await googleUser.authentication;
 
-      final AuthCredential credential =
-          GoogleAuthProvider.credential(
+      final AuthCredential credential = GoogleAuthProvider.credential(
         accessToken: googleAuth.accessToken,
         idToken: googleAuth.idToken,
       );
 
-      final UserCredential userCredential =
-          await FirebaseAuth.instance
-              .signInWithCredential(credential);
+      final UserCredential userCredential = await FirebaseAuth.instance
+          .signInWithCredential(credential);
 
       final User user = userCredential.user!;
 
-      // Check whether user already exists in Firestore
       final DocumentSnapshot<Map<String, dynamic>> userDocument =
           await FirebaseFirestore.instance
               .collection('users')
               .doc(user.uid)
               .get();
 
-      // Create Firestore document for first-time Google user
       if (!userDocument.exists) {
-        await FirebaseFirestore.instance
-            .collection('users')
-            .doc(user.uid)
-            .set({
+        await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
           'name': user.displayName ?? 'Google User',
           'rollNo': '',
           'email': user.email ?? '',
@@ -176,38 +155,25 @@ class _SignupPageState extends State<SignupPage> {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Google Sign Up successful'),
-        ),
+        const SnackBar(content: Text('Google Sign Up successful')),
       );
 
-      // Go directly to MainPage
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(
-          builder: (context) => const MainPage(),
-        ),
+        MaterialPageRoute(builder: (context) => const MainPage()),
       );
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            e.message ?? 'Google Sign Up failed',
-          ),
-        ),
+        SnackBar(content: Text(e.message ?? 'Google Sign Up failed')),
       );
     } catch (e) {
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Google Sign Up failed: $e',
-          ),
-        ),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Google Sign Up failed: $e')));
     } finally {
       if (mounted) {
         setState(() {
@@ -216,6 +182,10 @@ class _SignupPageState extends State<SignupPage> {
       }
     }
   }
+
+  // =====================================================
+  // DISPOSE
+  // =====================================================
 
   @override
   void dispose() {
@@ -227,7 +197,7 @@ class _SignupPageState extends State<SignupPage> {
   }
 
   // =====================================================
-  // REUSABLE TEXT FIELD
+  // CUSTOM TEXT FIELD
   // =====================================================
 
   Widget customTextField({
@@ -241,39 +211,45 @@ class _SignupPageState extends State<SignupPage> {
   }) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: const Color(0xFFE1E6E1),
-        ),
+        color: AppColors.inputBackground,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: AppColors.border),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.primary.withOpacity(0.035),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: TextField(
         controller: controller,
         keyboardType: keyboardType,
         obscureText: obscureText,
+        cursorColor: AppColors.primary,
         style: const TextStyle(
           fontSize: 15,
-          color: Color(0xFF26332B),
+          color: AppColors.mainText,
+          fontWeight: FontWeight.w500,
         ),
         decoration: InputDecoration(
           labelText: label,
           hintText: hint,
-          prefixIcon: Icon(
-            icon,
-            color: const Color(0xFF176B3A),
-          ),
+          prefixIcon: Icon(icon, size: 21, color: AppColors.primary),
           suffixIcon: suffixIcon,
           labelStyle: const TextStyle(
-            color: Color(0xFF39443D),
+            color: AppColors.secondaryText,
             fontSize: 13,
           ),
-          hintStyle: const TextStyle(
-            color: Colors.grey,
-            fontSize: 14,
+          hintStyle: const TextStyle(color: Color(0xFFAAA3A5), fontSize: 14),
+          floatingLabelStyle: const TextStyle(
+            color: AppColors.primary,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
           ),
           border: InputBorder.none,
           contentPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
+            horizontal: 15,
             vertical: 17,
           ),
         ),
@@ -287,314 +263,297 @@ class _SignupPageState extends State<SignupPage> {
 
   @override
   Widget build(BuildContext context) {
+    final size = MediaQuery.of(context).size;
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF4F8F2),
-
+      backgroundColor: AppColors.background,
       body: SafeArea(
-        child: Stack(
-          children: [
-            SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(
-                28,
-                20,
-                28,
-                150,
+        child: SingleChildScrollView(
+          physics: const BouncingScrollPhysics(),
+          child: Column(
+            children: [
+              // =================================================
+              // PROFESSIONAL HERO IMAGE
+              // =================================================
+              SizedBox(
+                width: double.infinity,
+                height: size.height * 0.29,
+                child: ClipPath(
+                  clipper: HeroImageClipper(),
+                  child: Image.asset(
+                    'assets/images/journal_hero.jpg',
+                    fit: BoxFit.cover,
+                    alignment: Alignment.center,
+                  ),
+                ),
               ),
-              child: Column(
-                children: [
-                  // =================================================
-                  // LOGO
-                  // =================================================
 
-                  Container(
-                    width: 125,
-                    height: 125,
-                    decoration: const BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Color(0xFFE9F4E7),
-                    ),
-                    child: ClipOval(
-                      child: Image.asset(
-                        'assets/images/journal_logo.png',
-                        width: 115,
-                        height: 115,
-                        fit: BoxFit.cover,
+              // =================================================
+              // FORM SECTION
+              // =================================================
+              Padding(
+                padding: const EdgeInsets.fromLTRB(25, 8, 25, 35),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // =================================================
+                    // HEADING
+                    // =================================================
+                    const Text(
+                      'Create Your Account',
+                      style: TextStyle(
+                        color: AppColors.mainText,
+                        fontSize: 25,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.5,
                       ),
                     ),
-                  ),
 
-                  const SizedBox(height: 18),
+                    const SizedBox(height: 7),
 
-                  // =================================================
-                  // TITLE
-                  // =================================================
-
-                  const Text(
-                    'Create Account',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 29,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF145C32),
-                    ),
-                  ),
-
-                  const SizedBox(height: 7),
-
-                  const Text(
-                    'Start your journaling journey',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 15,
-                      color: Color(0xFF555B57),
-                    ),
-                  ),
-
-                  const SizedBox(height: 30),
-
-                  // =================================================
-                  // NAME
-                  // =================================================
-
-                  customTextField(
-                    controller: nameController,
-                    label: 'Full Name',
-                    hint: 'Enter your name',
-                    icon: Icons.person_outline,
-                  ),
-
-                  const SizedBox(height: 14),
-
-                  // =================================================
-                  // ROLL NO
-                  // =================================================
-
-                  customTextField(
-                    controller: rollNoController,
-                    label: 'Roll No',
-                    hint: 'Enter your roll no',
-                    icon: Icons.badge_outlined,
-                    keyboardType: TextInputType.number,
-                  ),
-
-                  const SizedBox(height: 14),
-
-                  // =================================================
-                  // EMAIL
-                  // =================================================
-
-                  customTextField(
-                    controller: emailController,
-                    label: 'Email',
-                    hint: 'Enter your email',
-                    icon: Icons.email_outlined,
-                    keyboardType: TextInputType.emailAddress,
-                  ),
-
-                  const SizedBox(height: 14),
-
-                  // =================================================
-                  // PASSWORD
-                  // =================================================
-
-                  customTextField(
-                    controller: passwordController,
-                    label: 'Password',
-                    hint: 'Enter your password',
-                    icon: Icons.lock_outline,
-                    obscureText: obscurePassword,
-                    suffixIcon: IconButton(
-                      onPressed: () {
-                        setState(() {
-                          obscurePassword = !obscurePassword;
-                        });
-                      },
-                      icon: Icon(
-                        obscurePassword
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined,
-                        color: const Color(0xFF176B3A),
+                    const Text(
+                      'A quiet space to write, reflect, and remember.',
+                      style: TextStyle(
+                        color: AppColors.secondaryText,
+                        fontSize: 13.5,
+                        height: 1.45,
                       ),
                     ),
-                  ),
 
-                  const SizedBox(height: 24),
+                    const SizedBox(height: 23),
 
-                  // =================================================
-                  // SIGN UP BUTTON
-                  // =================================================
+                    // =================================================
+                    // FULL NAME
+                    // =================================================
+                    customTextField(
+                      controller: nameController,
+                      label: 'Full Name',
+                      hint: 'Enter your name',
+                      icon: Icons.person_outline_rounded,
+                    ),
 
-                  SizedBox(
-                    width: double.infinity,
-                    height: 54,
-                    child: ElevatedButton(
-                      onPressed: isLoading ? null : signup,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF176B3A),
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(15),
+                    const SizedBox(height: 13),
+
+                    // =================================================
+                    // ROLL NO
+                    // =================================================
+                    customTextField(
+                      controller: rollNoController,
+                      label: 'Roll No',
+                      hint: 'Enter your roll no',
+                      icon: Icons.badge_outlined,
+                      keyboardType: TextInputType.number,
+                    ),
+
+                    const SizedBox(height: 13),
+
+                    // =================================================
+                    // EMAIL
+                    // =================================================
+                    customTextField(
+                      controller: emailController,
+                      label: 'Email Address',
+                      hint: 'Enter your email',
+                      icon: Icons.mail_outline_rounded,
+                      keyboardType: TextInputType.emailAddress,
+                    ),
+
+                    const SizedBox(height: 13),
+
+                    // =================================================
+                    // PASSWORD
+                    // =================================================
+                    customTextField(
+                      controller: passwordController,
+                      label: 'Password',
+                      hint: 'Create a password',
+                      icon: Icons.lock_outline_rounded,
+                      obscureText: obscurePassword,
+                      suffixIcon: IconButton(
+                        onPressed: () {
+                          setState(() {
+                            obscurePassword = !obscurePassword;
+                          });
+                        },
+                        icon: Icon(
+                          obscurePassword
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined,
+                          color: AppColors.primary,
+                          size: 21,
                         ),
                       ),
-                      child: isLoading
-                          ? const SizedBox(
-                              height: 23,
-                              width: 23,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2.5,
-                                color: Colors.white,
-                              ),
-                            )
-                          : const Text(
-                              'Sign Up',
-                              style: TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
                     ),
-                  ),
 
-                  const SizedBox(height: 20),
+                    const SizedBox(height: 23),
 
-                  // =================================================
-                  // OR
-                  // =================================================
-
-                  Row(
-                    children: const [
-                      Expanded(
-                        child: Divider(
-                          color: Color(0xFFD8DDD8),
-                        ),
-                      ),
-                      Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 14,
-                        ),
-                        child: Text(
-                          'or',
-                          style: TextStyle(
-                            color: Colors.grey,
+                    // =================================================
+                    // CREATE ACCOUNT BUTTON
+                    // =================================================
+                    SizedBox(
+                      width: double.infinity,
+                      height: 54,
+                      child: ElevatedButton(
+                        onPressed: isLoading ? null : signup,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primaryDark,
+                          foregroundColor: Colors.white,
+                          disabledBackgroundColor: AppColors.primaryDark
+                              .withOpacity(0.6),
+                          elevation: 2,
+                          shadowColor: AppColors.primaryDark.withOpacity(0.18),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(15),
                           ),
                         ),
+                        child: isLoading
+                            ? const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.4,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(
+                                    Icons.person_add_alt_1_rounded,
+                                    size: 20,
+                                  ),
+                                  SizedBox(width: 9),
+                                  Text(
+                                    'Create Account',
+                                    style: TextStyle(
+                                      fontSize: 15.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
                       ),
-                      Expanded(
-                        child: Divider(
-                          color: Color(0xFFD8DDD8),
+                    ),
+
+                    const SizedBox(height: 21),
+
+                    // =================================================
+                    // OR DIVIDER
+                    // =================================================
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Container(height: 1, color: AppColors.border),
+                        ),
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 14),
+                          child: Text(
+                            'or continue with',
+                            style: TextStyle(
+                              color: AppColors.secondaryText,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: Container(height: 1, color: AppColors.border),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 17),
+
+                    // =================================================
+                    // GOOGLE BUTTON
+                    // =================================================
+                    SizedBox(
+                      width: double.infinity,
+                      height: 51,
+                      child: OutlinedButton(
+                        onPressed: isLoading ? null : signUpWithGoogle,
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: AppColors.inputBackground,
+                          side: BorderSide(color: AppColors.border, width: 1),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Container(
+                              width: 27,
+                              height: 27,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF8F8F8),
+                                borderRadius: BorderRadius.circular(7),
+                              ),
+                              alignment: Alignment.center,
+                              child: const Text(
+                                'G',
+                                style: TextStyle(
+                                  color: Color(0xFF4285F4),
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            const Text(
+                              'Continue with Google',
+                              style: TextStyle(
+                                color: AppColors.mainText,
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
-                  ),
+                    ),
 
-                  const SizedBox(height: 18),
+                    const SizedBox(height: 24),
 
-                  // =================================================
-                  // GOOGLE BUTTON
-                  // =================================================
-
-                  SizedBox(
-                    width: double.infinity,
-                    height: 52,
-                    child: OutlinedButton(
-                      onPressed:
-                          isLoading ? null : signUpWithGoogle,
-                      style: OutlinedButton.styleFrom(
-                        backgroundColor: Colors.white,
-                        side: const BorderSide(
-                          color: Color(0xFFE0E3E0),
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(15),
-                        ),
-                      ),
+                    // =================================================
+                    // LOGIN
+                    // =================================================
+                    Center(
                       child: Row(
-                        mainAxisAlignment:
-                            MainAxisAlignment.center,
+                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           const Text(
-                            'G',
+                            'Already have an account? ',
                             style: TextStyle(
-                              fontSize: 21,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF4285F4),
+                              color: AppColors.secondaryText,
+                              fontSize: 13.5,
                             ),
                           ),
-                          const SizedBox(width: 10),
-                          const Text(
-                            'Sign up with Google',
-                            style: TextStyle(
-                              fontSize: 15,
-                              color: Color(0xFF303530),
-                              fontWeight: FontWeight.w500,
+                          GestureDetector(
+                            onTap: () {
+                              Navigator.pushReplacement(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) => const LoginPage(),
+                                ),
+                              );
+                            },
+                            child: const Text(
+                              'Login',
+                              style: TextStyle(
+                                color: AppColors.primaryDark,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
                         ],
                       ),
                     ),
-                  ),
-
-                  const SizedBox(height: 20),
-
-                  // =================================================
-                  // LOGIN
-                  // =================================================
-
-                  Row(
-                    mainAxisAlignment:
-                        MainAxisAlignment.center,
-                    children: [
-                      const Text(
-                        'Already have an account? ',
-                        style: TextStyle(
-                          color: Color(0xFF555B57),
-                          fontSize: 14,
-                        ),
-                      ),
-                      GestureDetector(
-                        onTap: () {
-                          Navigator.pushReplacement(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) =>
-                                  const LoginPage(),
-                            ),
-                          );
-                        },
-                        child: const Text(
-                          'Login',
-                          style: TextStyle(
-                            color: Color(0xFF176B3A),
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-
-            // =================================================
-            // BOTTOM GREEN DECORATION
-            // =================================================
-
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: IgnorePointer(
-                child: SizedBox(
-                  height: 75,
-                  child: CustomPaint(
-                    painter: BottomGreenPainter(),
-                  ),
+                  ],
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -602,101 +561,43 @@ class _SignupPageState extends State<SignupPage> {
 }
 
 // =====================================================
-// BOTTOM GREEN WAVES
+// HERO IMAGE CUSTOM CURVE
 // =====================================================
 
-class BottomGreenPainter extends CustomPainter {
+class HeroImageClipper extends CustomClipper<Path> {
   @override
-  void paint(Canvas canvas, Size size) {
-    final paint1 = Paint()
-      ..color = const Color(0xFFB8D8B8)
-      ..style = PaintingStyle.fill;
+  Path getClip(Size size) {
+    final path = Path();
 
-    final path1 = Path();
+    path.moveTo(0, 0);
 
-    path1.moveTo(
+    path.lineTo(size.width, 0);
+
+    path.lineTo(size.width, size.height - 42);
+
+    // Smooth bottom-right curve
+    path.quadraticBezierTo(
+      size.width * 0.78,
+      size.height - 5,
+      size.width * 0.52,
+      size.height - 20,
+    );
+
+    // Smooth organic bottom curve
+    path.quadraticBezierTo(
+      size.width * 0.28,
+      size.height - 38,
       0,
-      size.height * .35,
+      size.height - 4,
     );
 
-    path1.quadraticBezierTo(
-      size.width * .25,
-      0,
-      size.width * .5,
-      size.height * .45,
-    );
+    path.close();
 
-    path1.quadraticBezierTo(
-      size.width * .75,
-      size.height,
-      size.width,
-      size.height * .35,
-    );
-
-    path1.lineTo(
-      size.width,
-      size.height,
-    );
-
-    path1.lineTo(
-      0,
-      size.height,
-    );
-
-    path1.close();
-
-    canvas.drawPath(
-      path1,
-      paint1,
-    );
-
-    final paint2 = Paint()
-      ..color = const Color(0xFF176B3A)
-      ..style = PaintingStyle.fill;
-
-    final path2 = Path();
-
-    path2.moveTo(
-      0,
-      size.height * .58,
-    );
-
-    path2.quadraticBezierTo(
-      size.width * .25,
-      size.height * .25,
-      size.width * .5,
-      size.height * .65,
-    );
-
-    path2.quadraticBezierTo(
-      size.width * .75,
-      size.height,
-      size.width,
-      size.height * .55,
-    );
-
-    path2.lineTo(
-      size.width,
-      size.height,
-    );
-
-    path2.lineTo(
-      0,
-      size.height,
-    );
-
-    path2.close();
-
-    canvas.drawPath(
-      path2,
-      paint2,
-    );
+    return path;
   }
 
   @override
-  bool shouldRepaint(
-    covariant CustomPainter oldDelegate,
-  ) {
+  bool shouldReclip(CustomClipper<Path> oldClipper) {
     return false;
   }
 }

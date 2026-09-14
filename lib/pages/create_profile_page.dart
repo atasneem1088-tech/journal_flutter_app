@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -33,11 +32,9 @@ class _AddProfilePageState extends State<AddProfilePage> {
     final user = FirebaseAuth.instance.currentUser;
 
     if (user == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please login first'),
-        ),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Please login first')));
       return;
     }
 
@@ -45,49 +42,37 @@ class _AddProfilePageState extends State<AddProfilePage> {
         emailController.text.trim().isEmpty ||
         programController.text.trim().isEmpty ||
         rollNoController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please fill all fields'),
-        ),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Please fill all fields')));
       return;
     }
 
     try {
       // IMPORTANT:
       // Profile is saved inside users/{currentUser.uid}
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .set(
-        {
-          'name': nameController.text.trim(),
-          'email': emailController.text.trim(),
-          'program': programController.text.trim(),
-          'rollNo': rollNoController.text.trim(),
-          'followersCount': 0,
-          'createdAt': FieldValue.serverTimestamp(),
-        },
-        SetOptions(merge: true),
-      );
+      await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
+        'name': nameController.text.trim(),
+        'email': emailController.text.trim(),
+        'program': programController.text.trim(),
+        'rollNo': rollNoController.text.trim(),
+        'followersCount': 0,
+        'createdAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
 
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Profile saved successfully'),
-        ),
+        const SnackBar(content: Text('Profile saved successfully')),
       );
 
       Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Error: $e'),
-        ),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Error: $e')));
     }
   }
 
@@ -95,17 +80,12 @@ class _AddProfilePageState extends State<AddProfilePage> {
   // INPUT DECORATION
   // =====================================================
 
-  InputDecoration fieldDecoration({
-    required String hint,
-  }) {
+  InputDecoration fieldDecoration({required String hint}) {
     return InputDecoration(
       hintText: hint,
       filled: true,
       fillColor: Colors.white,
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: 16,
-        vertical: 15,
-      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(15),
         borderSide: BorderSide.none,
@@ -145,13 +125,9 @@ class _AddProfilePageState extends State<AddProfilePage> {
             // =================================================
             // FULL NAME
             // =================================================
-
             const Text(
               'Full Name',
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.bold,
-              ),
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
             ),
 
             const SizedBox(height: 8),
@@ -159,9 +135,7 @@ class _AddProfilePageState extends State<AddProfilePage> {
             TextField(
               controller: nameController,
               textCapitalization: TextCapitalization.words,
-              decoration: fieldDecoration(
-                hint: 'Enter your full name',
-              ),
+              decoration: fieldDecoration(hint: 'Enter your full name'),
             ),
 
             const SizedBox(height: 20),
@@ -169,13 +143,9 @@ class _AddProfilePageState extends State<AddProfilePage> {
             // =================================================
             // EMAIL
             // =================================================
-
             const Text(
               'Email',
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.bold,
-              ),
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
             ),
 
             const SizedBox(height: 8),
@@ -183,9 +153,7 @@ class _AddProfilePageState extends State<AddProfilePage> {
             TextField(
               controller: emailController,
               keyboardType: TextInputType.emailAddress,
-              decoration: fieldDecoration(
-                hint: 'Enter your email',
-              ),
+              decoration: fieldDecoration(hint: 'Enter your email'),
             ),
 
             const SizedBox(height: 20),
@@ -193,22 +161,16 @@ class _AddProfilePageState extends State<AddProfilePage> {
             // =================================================
             // PROGRAM
             // =================================================
-
             const Text(
               'Program',
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.bold,
-              ),
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
             ),
 
             const SizedBox(height: 8),
 
             TextField(
               controller: programController,
-              decoration: fieldDecoration(
-                hint: 'Enter your program',
-              ),
+              decoration: fieldDecoration(hint: 'Enter your program'),
             ),
 
             const SizedBox(height: 20),
@@ -216,13 +178,9 @@ class _AddProfilePageState extends State<AddProfilePage> {
             // =================================================
             // ROLL NUMBER
             // =================================================
-
             const Text(
               'Roll No.',
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.bold,
-              ),
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
             ),
 
             const SizedBox(height: 8),
@@ -230,9 +188,7 @@ class _AddProfilePageState extends State<AddProfilePage> {
             TextField(
               controller: rollNoController,
               keyboardType: TextInputType.number,
-              decoration: fieldDecoration(
-                hint: 'Enter your roll number',
-              ),
+              decoration: fieldDecoration(hint: 'Enter your roll number'),
             ),
 
             const SizedBox(height: 30),
@@ -240,7 +196,6 @@ class _AddProfilePageState extends State<AddProfilePage> {
             // =================================================
             // SAVE BUTTON
             // =================================================
-
             SizedBox(
               width: double.infinity,
               height: 52,
@@ -260,10 +215,7 @@ class _AddProfilePageState extends State<AddProfilePage> {
 
                 child: const Text(
                   'Save Profile',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                 ),
               ),
             ),
@@ -275,4 +227,3 @@ class _AddProfilePageState extends State<AddProfilePage> {
     );
   }
 }
-
