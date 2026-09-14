@@ -3874,54 +3874,74 @@ _buildStat(
   // STAT WIDGET
   // =========================================================
 
- Widget _buildStat(
-  String value,
-  String label, {
-  VoidCallback? onTap,
-}) {
-  return Expanded(
-    child: Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            vertical: 6,
-            horizontal: 4,
-          ),
-          child: Column(
-            children: [
-              Text(
-                value,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.mainText,
-                ),
-              ),
 
-              const SizedBox(height: 5),
-
-              Text(
-                label,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 10,
-                  color: Colors.grey.shade600,
-                  fontWeight: onTap != null
-                      ? FontWeight.w600
-                      : FontWeight.normal,
+  Widget _buildStat(
+    String value,
+    String label, {
+    VoidCallback? onTap,
+  }) {
+    return Expanded(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          splashColor: primaryGreen.withOpacity(0.10),
+          highlightColor: primaryGreen.withOpacity(0.05),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              vertical: 8,
+              horizontal: 4,
+            ),
+            child: Column(
+              children: [
+                Text(
+                  value,
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.mainText,
+                  ),
                 ),
-              ),
-            ],
+
+                const SizedBox(height: 5),
+
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: Colors.grey.shade600,
+                        fontWeight: onTap != null
+                            ? FontWeight.w600
+                            : FontWeight.normal,
+                      ),
+                    ),
+
+                    if (onTap != null) ...[
+                      const SizedBox(width: 3),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 13,
+                        color: Colors.grey.shade500,
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
-    ),
-  );
- }
+    );
+  }
 }
+
+
 
 // =========================================================
 // HEADER CLIPPER
