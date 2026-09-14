@@ -3,6 +3,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../app_theme_controller.dart';
+import 'followers_page.dart';
+import 'following_page.dart';
 
 class UserProfilePage extends StatefulWidget {
   final String userId;
@@ -776,28 +778,54 @@ class _UserProfilePageState extends State<UserProfilePage> {
     required String label,
     required Color textColor,
     required Color secondaryColor,
+    VoidCallback? onTap,
   }) {
+    final child = Column(
+      mainAxisAlignment:
+          MainAxisAlignment.center,
+      children: [
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
+            color: textColor,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+            color: secondaryColor,
+          ),
+        ),
+      ],
+    );
+
+    if (onTap == null) {
+      return Expanded(
+        child: child,
+      );
+    }
+
     return Expanded(
-      child: Column(
-        children: [
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
-              color: textColor,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius:
+              BorderRadius.circular(12),
+          onTap: onTap,
+          child: Padding(
+            padding:
+                const EdgeInsets.symmetric(
+              vertical: 6,
+              horizontal: 4,
             ),
+            child: child,
           ),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-              color: secondaryColor,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -1062,6 +1090,10 @@ class _UserProfilePageState extends State<UserProfilePage> {
                         height: 20,
                       ),
 
+                    // ------------------------------------------------
+                    // PROFILE STATS
+                    // ------------------------------------------------
+
                     Container(
                       width:
                           double.infinity,
@@ -1086,6 +1118,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
                       ),
                       child: Row(
                         children: [
+                          // JOURNALS
                           _statItem(
                             value:
                                 journalsCount
@@ -1105,6 +1138,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
                                 borderColor,
                           ),
 
+                          // FOLLOWERS
                           _statItem(
                             value:
                                 followersCount
@@ -1115,6 +1149,20 @@ class _UserProfilePageState extends State<UserProfilePage> {
                                 textColor,
                             secondaryColor:
                                 secondaryColor,
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      FollowersPage(
+                                    userId:
+                                        widget.userId,
+                                    userName:
+                                        _getUserName(),
+                                  ),
+                                ),
+                              );
+                            },
                           ),
 
                           Container(
@@ -1124,6 +1172,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
                                 borderColor,
                           ),
 
+                          // FOLLOWING
                           _statItem(
                             value:
                                 followingCount
@@ -1134,6 +1183,20 @@ class _UserProfilePageState extends State<UserProfilePage> {
                                 textColor,
                             secondaryColor:
                                 secondaryColor,
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      FollowingPage(
+                                    userId:
+                                        widget.userId,
+                                    userName:
+                                        _getUserName(),
+                                  ),
+                                ),
+                              );
+                            },
                           ),
                         ],
                       ),

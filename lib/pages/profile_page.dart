@@ -13,6 +13,8 @@ import 'journal_detail_page.dart';
 import 'login_page.dart';
 import 'messages_page.dart';
 import 'notifications_page.dart';
+import 'followers_page.dart';
+import 'following_page.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -3389,16 +3391,36 @@ class _ProfilePageState extends State<ProfilePage> {
                                       ),
 
                                       _buildStat(
-                                        followers
-                                            .toString(),
-                                        'Followers',
-                                      ),
+  followers.toString(),
+  'Followers',
+  onTap: () {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => FollowersPage(
+          userId: user.uid,
+          userName: username,
+        ),
+      ),
+    );
+  },
+),
 
-                                      _buildStat(
-                                        following
-                                            .toString(),
-                                        'Following',
-                                      ),
+_buildStat(
+  following.toString(),
+  'Following',
+  onTap: () {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => FollowingPage(
+          userId: user.uid,
+          userName: username,
+        ),
+      ),
+    );
+  },
+),
 
                                       _buildStat(
                                         totalLikes
@@ -3852,51 +3874,60 @@ class _ProfilePageState extends State<ProfilePage> {
   // STAT WIDGET
   // =========================================================
 
-  Widget _buildStat(
-    String value,
-    String label,
-  ) {
-    return Expanded(
-      child: Column(
-        children: [
-          Text(
-            value,
-            style:
-                const TextStyle(
-              fontSize: 18,
-              fontWeight:
-                  FontWeight.bold,
-              color:
-                  AppColors.mainText,
-            ),
+ Widget _buildStat(
+  String value,
+  String label, {
+  VoidCallback? onTap,
+}) {
+  return Expanded(
+    child: Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            vertical: 6,
+            horizontal: 4,
           ),
+          child: Column(
+            children: [
+              Text(
+                value,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.mainText,
+                ),
+              ),
 
-          const SizedBox(
-            height: 5,
-          ),
+              const SizedBox(height: 5),
 
-          Text(
-            label,
-            textAlign:
-                TextAlign.center,
-            style: TextStyle(
-              fontSize: 10,
-              color:
-                  Colors.grey.shade600,
-            ),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 10,
+                  color: Colors.grey.shade600,
+                  fontWeight: onTap != null
+                      ? FontWeight.w600
+                      : FontWeight.normal,
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
-    );
-  }
+    ),
+  );
+ }
 }
 
 // =========================================================
 // HEADER CLIPPER
 // =========================================================
 
-class HomeHeaderClipper
-    extends CustomClipper<Path> {
+class HomeHeaderClipper extends CustomClipper<Path> {
   @override
   Path getClip(Size size) {
     final path = Path();
